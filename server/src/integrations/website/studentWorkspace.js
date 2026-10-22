@@ -40,9 +40,18 @@ export async function saveStudentFollowup(db, req, client, env = process.env) {
   }
   return updateStudentWorkspace(db, req);
 }
+export function studentFollowupView(db,req) {
+  const row=student(db,req);
+  const consultants=(db.employees || []).filter(employee=>employee.companyId===req.user.companyId && employee.department==='Consultancy' && !['Inactive','Terminated'].includes(employee.status)).map(employee=>{
+    const user=(db.users || []).find(item=>item.companyId===req.user.companyId && (item.id===employee.linkedUserId || item.employeeId===employee.id));
+    const source=employee.websiteSource?.resource==='employees'?employee.websiteSource.id:user?.websiteAccountId || db.websiteSyncSettings?.[req.user.companyId]?.identities?.[user?.id];
+    return {id:employee.id,name:employee.name,websiteLinked:typeof source==='string' && /^[a-f\d]{24}$/i.test(source) && user?.isActive!==false};
+  });
+  return {notes:row.notes || '',consultantId:row.consultantId || '',studentWebsiteLinked:typeof row.websiteSource?.id==='string' && /^[a-f\d]{24}$/i.test(row.websiteSource.id),consultants,tasks:(db.tasks || []).filter(task=>task.companyId===req.user.companyId && task.studentId===row.id && (['admin','management'].includes(req.user.role) || task.assignedUserId===req.user.sub))};
+}
 export function mountStudentWorkspace(app,{allowModule,allowAction,readDb,mutateDb,client}){
   const middleware=[allowModule('students'),allowAction('createApplication')];
-  app.get('/api/students/:id/crm',...middleware,async(req,res)=>{const db=await readDb(),row=student(db,req);res.json({notes:row.notes || '',consultantId:row.consultantId || '',consultants:(db.employees || []).filter(employee=>employee.companyId===req.user.companyId && employee.department==='Consultancy' && !['Inactive','Terminated'].includes(employee.status)).map(({id,name})=>({id,name})),tasks:(db.tasks || []).filter(task=>task.companyId===req.user.companyId && task.studentId===row.id && (['admin','management'].includes(req.user.role) || task.assignedUserId===req.user.sub))});});
+  app.get('/api/students/:id/crm',...middleware,async(req,res)=>res.set('Cache-Control','no-store').json(studentFollowupView(await readDb(),req)));
   app.patch('/api/students/:id/crm',...middleware,async(req,res)=>res.json(await mutateDb(async db=>saveStudentFollowup(db,req,client))));
   app.post('/api/students/:id/crm/tasks',...middleware,async(req,res)=>res.status(201).json(await mutateDb(db=>createStudentTask(db,req))));
 }

@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveStudentFollowup, mountStudentWorkspace} from './studentWorkspace.js';
+import {saveStudentFollowup, mountStudentWorkspace, studentFollowupView} from './studentWorkspace.js';
 const studentId='111111111111111111111111', advisorId='222222222222222222222222';
 function fixture(){return {students:[{id:'student',companyId:'one',notes:'old',websiteSource:{id:studentId}}],employees:[{id:'employee',companyId:'one',status:'Active',websiteSource:{resource:'employees',id:advisorId}}],users:[]};}
+test('followup view exposes explicit missing-link status without exposing credentials',()=>{
+ const db=fixture();db.employees[0].department='Consultancy';db.employees[0].name='Advisor';
+ assert.equal(studentFollowupView(db,req({})).consultants[0].websiteLinked,true);
+ delete db.employees[0].websiteSource;db.employees[0].linkedUserId='local-user';db.users=[{id:'local-user',companyId:'one',passwordHash:'must-not-leak'}];
+ const view=studentFollowupView(db,req({}));assert.equal(view.consultants[0].websiteLinked,false);assert.equal(JSON.stringify(view).includes('must-not-leak'),false);
+ db.users[0].websiteAccountId=advisorId;assert.equal(studentFollowupView(db,req({})).consultants[0].websiteLinked,true);
+});
 const req = body => ({params:{id:'student'},user:{sub:'admin',companyId:'one',name:'Admin'},body});
 test('actual save-followup route writes linked advisor before reporting local success, including retry and removal',async()=>{
  const db=fixture(),calls=[];
