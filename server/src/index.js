@@ -15,6 +15,7 @@ import {mountWebsiteSso} from './integrations/website/websiteSso.js';
 import { mountWebsiteWorkflow, mountWebsiteEmail, startWebsitePolling } from './integrations/website/website.workflow.js';
 const websiteClient = createWebsiteClient();
 import express from 'express';
+import { mountStudentTeam } from './integrations/website/studentTeam.js';
 import cors from 'cors';
 import morgan from 'morgan';
 import multer from 'multer';
@@ -3456,7 +3457,8 @@ app.use('/api', requireAuth, async (req, res, next) => {
 mountWebsiteRoutes(app, { allowModule, allowAction, client: websiteClient, readDb, mutateDb });
 mountTwoWayReadiness(app,{allowModule,allowRoles});
 mountAccountBridge(app, {client:websiteClient,allowAction,allowModule,readDb,mutateDb});
-mountStudentWorkspace(app,{allowAction,allowModule,readDb,mutateDb});
+mountStudentTeam(app, {client:websiteClient,allowModule,readDb});
+mountStudentWorkspace(app,{allowAction,allowModule,readDb,mutateDb,client:websiteClient});
 mountInvoiceWorkspace(app,{allowAction,allowModule,mutateDb});
 mountFinancialReconciliation(app,{allowAction,allowModule,readDb,mutateDb,client:websiteClient});
 const websiteWorkflow = mountWebsiteWorkflow(app, { allowModule, allowRoles, client: websiteClient, readDb, mutateDb });

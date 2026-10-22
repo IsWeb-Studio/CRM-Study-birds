@@ -1,6 +1,7 @@
 import {ReadRecord,RecordUnread} from '../components/SharedReadState.jsx';
 import {WebsiteFields} from './WebsiteOperations.jsx';
 import StudentWorkspace from '../components/StudentWorkspace.jsx';
+import StudentSupportTeam from '../components/StudentSupportTeam.jsx';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileText, GraduationCap, Mail, Phone, Receipt, Search, UserSquare2, WalletCards } from 'lucide-react';
@@ -174,6 +175,7 @@ export default function StudentsPage() {
                 </div>
               </div>
 
+              <StudentSupportTeam key={selected.id} student={selected} canManage={['admin','management'].includes(user.role)} writesEnabled={writesEnabled} />
               <div className="student-contact-grid">
                 <div><Phone size={16} /><span>{selected.phone || 'لا يوجد رقم هاتف'}</span></div>
                 <div><Mail size={16} /><span>{selected.email || 'لا يوجد بريد إلكتروني'}</span></div>
