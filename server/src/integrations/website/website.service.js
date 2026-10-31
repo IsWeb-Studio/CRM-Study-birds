@@ -40,6 +40,7 @@ export const websiteResources = {
   walletEntries: { label: 'حركات محفظة الموقع', path: '/admin/student-financials/wallet-entries',createFields:['studentId','direction','amount','notes'] },
   studentOffers:{label:'عروض الطلاب',path:'/admin/community-posts/listings?kind=offer',createPath:'/admin/community-posts/listings',editPath:'/admin/community-posts/listings',listingKind:'offer',editFields:['title','organization','country','description','terms','url','validFrom','expiresAt','published']},
   studentOpportunities:{label:'فرص الطلاب',path:'/admin/community-posts/listings?kind=opportunity',createPath:'/admin/community-posts/listings',editPath:'/admin/community-posts/listings',listingKind:'opportunity',editFields:['title','organization','country','description','terms','url','validFrom','expiresAt','published']},
+  referralPolicies:{label:'مكافآت الإحالة المالية للطلاب (USD)',path:'/admin/student-financials/referral-policies',deletable:true,editFields:['amount','enabled'],createFields:['studentId','amount','enabled']},
   rewardRules:{label:'قواعد مكافآت الطلاب',path:'/admin/student-financials/reward-rules',editFields:['event','title','points','enabled']},
   communitySettings:{label:'إعدادات المجتمع',path:'/admin/community-settings',singleton:true,editFields:['blockedTerms']},
   communitySuspensions:{label:'إيقاف النشر في المجتمع',path:'/admin/community-suspensions',createFields:['user','days','reason'],actions:{lift:{method:'DELETE',fields:['note']}}},
@@ -69,7 +70,7 @@ export const websiteResources = {
 
 
 for(const key of ['universities','programs','scholarshipCatalog','countries','studyFields','testimonials','recognitions','exhibitions','pastEvents','contentServices','faqs','knowledge','applications','ourStory','upcomingEvent'])websiteResources[key].deletable=true;
-const revisionCatalog = new Set(['countries','universities','programs','studyFields']);
+const revisionCatalog = new Set(['countries','universities','programs','studyFields','referralPolicies']);
 const mediaUploads={universities:{path:'/universities/upload-images',field:'files'},countries:{path:'/admin/countries/upload-image'},studyFields:{path:'/admin/study-fields/upload-image'},testimonials:{path:'/admin/testimonials/upload-avatar'},recognitions:{path:'/admin/recognitions/upload-image'},contentServices:{path:'/admin/our-services/upload-image'},ourStory:{path:'/admin/our-story/upload-image'},exhibitions:{path:'/admin/exhibitions/upload-image'},upcomingEvent:{path:'/admin/upcoming-event/upload-image'},pastEvents:{path:'/admin/past-events/upload-media'}};
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -376,6 +377,7 @@ export function mountWebsiteRoutes(app, { allowModule, allowAction, client, read
   }));
   app.get('/api/integrations/website/catalog', metadataAccess, wrap(async (_req, res) => res.json(await loadCatalogSnapshot(client,readDb,mutateDb,_req.user.companyId))));
   app.get('/api/integrations/website/students/:id/:kind', sectionAccess('students'), wrap(async (req, res) => res.json(await client.studentService(req.params.id, req.params.kind))));
+  app.get('/api/integrations/website/referral-students', sectionAccess('referralPolicies'), wrap(async(req,res)=>res.json(await client.request('/admin/student-financials/referral-students'))));
   app.put('/api/integrations/website/students/:id/:kind', sectionAccess('students'), writeAccess, wrap(async (req, res) => {
     if (process.env.STUDY_BIRDS_ALLOW_WRITES !== 'true') throw fail('تعديل الموقع غير مفعّل.', 403);
     res.json(await remoteWrite(req, 'student-service', () => client.studentService(req.params.id, req.params.kind, req.body)));

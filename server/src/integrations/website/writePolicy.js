@@ -9,7 +9,7 @@ export function requiredAction(resource,operation) {
  if(['consultations','consultationSlots'].includes(resource))return 'manageConsultations';
  if(['services','contentServices','housing','housingListings','arrival'].includes(resource))return 'manageServices';
  if(['support','communityPosts','communitySettings','communitySuspensions','studentOffers','studentOpportunities'].includes(resource))return 'manageSupport';
- if(resource==='rewardRules')return 'recordPayment';
+ if(['rewardRules','referralPolicies'].includes(resource))return 'recordPayment';
  // Account roles and employee permissions remain reserved to user administrators.
  if(['employees','websiteUsers','universityAccounts'].includes(resource))return 'manageUsers';
  return 'manageWebsite';

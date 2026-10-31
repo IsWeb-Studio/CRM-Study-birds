@@ -2,7 +2,7 @@ export const websiteSections = {
   consultancy: ['consultations', 'consultationSlots', 'events', 'orientation', 'favorites'],
   students: ['students', 'parents', 'agentStudents'],
   admissions: ['applications', 'documents', 'visaCases'],
-  finance: ['financials', 'paymentProofs', 'payouts', 'walletEntries','rewardRules'],
+  finance: ['financials', 'paymentProofs', 'payouts', 'walletEntries','rewardRules','referralPolicies'],
   inbox: ['support', 'community', 'communityPosts', 'moderationLog','communitySettings','communitySuspensions','studentOffers','studentOpportunities'],
   reception: ['arrival', 'events'],
   universities: ['universities', 'programs', 'universityAccounts'],
