@@ -1,6 +1,7 @@
 import {createMetaWebhookRuntime} from './integrations/meta/metaWebhookRuntime.js';
 import {processMetaWebhookRecord} from './integrations/meta/metaWebhookProcessor.js';
 import {installReadiness} from './startupReadiness.js';
+import {restoreLegacyDefaultCompany} from './legacyCompany.js';
 import {mountTwoWayReadiness} from './integrations/website/twoWay/readiness.js';
 import {loadCatalogSnapshot} from './integrations/website/catalogSnapshot.js';
 import {mountFinancialReconciliation} from './integrations/website/financialReconciliation.js';
@@ -3136,13 +3137,7 @@ async function prepareDb() {
       documentChecklistTemplates: [],
       applicationWorkflowTemplates: []
     };
-    db.companies ||= [{
-      id: defaultCompanyId,
-      name: companyNameFromSettings(db),
-      slug: 'default-company',
-      status: 'active',
-      createdAt: now()
-    }];
+    restoreLegacyDefaultCompany(db, {id: defaultCompanyId, name: companyNameFromSettings(db), createdAt: now()});
 
     const fallbackCompanyId = db.companies[0]?.id || defaultCompanyId;
     ensureCompanyOwnership(db.users, fallbackCompanyId);
