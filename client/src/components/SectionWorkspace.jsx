@@ -9,9 +9,10 @@ import {ReadCount,ModuleReadCount} from './SharedReadState.jsx';
 import SourceRecordActions from './SourceRecordActions.jsx';
 import { useAuth } from '../auth.jsx';
 import { can } from '../permissions.js';
+import CatalogNavigation from './CatalogNavigation.jsx';
 
 const primary = { students:'students', admissions:'applications', finance:'financials', hr:'employees', programs:'programs', universities:'universities',scholarships:'scholarshipCatalog' };
-const nativeLabels = { students:'الطلاب', admissions:'طلبات القبول', finance:'الفواتير', hr:'الموظفون', programs:'البرامج', universities:'الدليل الجامعي', consultancy:'العملاء المحتملون', inbox:'المحادثات', reception:'الاستقبال', scholarships:'دليل المنح', settings:'إعدادات المؤسسة', catalogManagement:'تحرير الدليل' };
+const nativeLabels = { students:'الطلاب', admissions:'طلبات القبول', finance:'الفواتير', hr:'الموظفون', programs:'البرامج', universities:'البحث وعروض الأسعار', consultancy:'العملاء المحتملون', inbox:'المحادثات', reception:'الاستقبال', scholarships:'دليل المنح', settings:'إعدادات المؤسسة', catalogManagement:'تحرير الدليل' };
 export default function SectionWorkspace({ module, children }) {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -52,15 +53,22 @@ export default function SectionWorkspace({ module, children }) {
   useEffect(() => { setRecords({}); setErrors([]); }, [module]);
   useEffect(() => { refresh(); return () => { version.current++; }; }, [refresh]);
   useEffect(() => { const resource = params.get('resource'); setTab(resource && websiteSections[module]?.includes(resource) ? resource === primary[module] ? 'main' : resource : children ? 'main' : websiteSections[module]?.[0]); }, [params, module]);
-  const resources = (connection?.resources || []).filter(item => websiteSections[module]?.includes(item.key) && item.key !== primary[module]);
+  const resources = (connection?.resources || []).filter(item => websiteSections[module]?.includes(item.key) && item.key !== primary[module] && !(module === 'universities' && item.key === 'programs'));
+  const changeTab = nextTab => {
+    const next = new URLSearchParams(params);
+    next.delete('id');
+    if (nextTab === 'main') next.delete('resource'); else next.set('resource', nextTab);
+    setParams(next);
+  };
   const notificationRecord = params.get('resource') === primary[module] && records[primary[module]]?.rows?.find(row => row._id === params.get('id'));
   const dismissNotification = () => { const next = new URLSearchParams(params); next.delete('id'); setParams(next, { replace:true }); };
   const localRows = [];
   return <UnifiedSectionContext.Provider value={{ records, refresh, ready:connection?.ready, writesEnabled:connection?.writesEnabled }}><div className="section-workspace">
-    <Card><div className="panel-toolbar"><div className="table-actions">
-      {children && <Button variant={tab === 'main' ? 'primary' : 'ghost'} onClick={() => setTab('main')}>{nativeLabels[module] || 'السجلات'} <ModuleReadCount module={module}/></Button>}
-      {resources.map(item => <Button key={item.key} variant={tab === item.key ? 'primary' : 'ghost'} onClick={() => setTab(item.key)}>{item.label.replace('الموقع','').trim()} <ReadCount resources={[item.key]}/></Button>)}
-    </div><div className="table-actions">{['programs','universities','catalogManagement'].includes(module) && connection?.writesEnabled && can(user, 'manageWebsite') && <SourceRecordActions label="إضافة برنامج" record={{websiteSource:{resource:'programs',record:{}}}} />}{['universities','catalogManagement'].includes(module) && connection?.writesEnabled && can(user,'manageWebsite') && <SourceRecordActions label="إضافة جامعة" record={{websiteSource:{resource:'universities',record:{}}}} />}{['universities','catalogManagement'].includes(module) && connection?.writesEnabled && can(user,'manageWebsite') && <SourceRecordActions label="إضافة دولة" record={{websiteSource:{resource:'countries',record:{}}}} />}{module === 'scholarships' && connection?.writesEnabled && can(user,'manageWebsite') && <SourceRecordActions label="إضافة منحة" record={{websiteSource:{resource:'scholarshipCatalog',record:{}}}} />}<Button variant="secondary" disabled={loading} onClick={refresh}>تحديث</Button></div></div></Card>
+    {['universities','programs','scholarships','catalogManagement'].includes(module) && <CatalogNavigation/>}
+    <Card className="section-tools"><div className="panel-toolbar"><nav className="table-actions" aria-label="أقسام الصفحة">
+      {children && <Button aria-current={tab === 'main' ? 'page' : undefined} variant={tab === 'main' ? 'primary' : 'ghost'} onClick={() => changeTab('main')}>{nativeLabels[module] || 'السجلات'} <ModuleReadCount module={module}/></Button>}
+      {resources.map(item => <Button key={item.key} aria-current={tab === item.key ? 'page' : undefined} variant={tab === item.key ? 'primary' : 'ghost'} onClick={() => changeTab(item.key)}>{item.label.replace('الموقع','').trim()} <ReadCount resources={[item.key]}/></Button>)}
+    </nav><div className="table-actions">{tab === 'main' && ['programs','catalogManagement'].includes(module) && connection?.writesEnabled && can(user, 'manageWebsite') && <SourceRecordActions label="إضافة برنامج" record={{websiteSource:{resource:'programs',record:{}}}} />}{tab === 'main' && module === 'catalogManagement' && connection?.writesEnabled && can(user,'manageWebsite') && <SourceRecordActions label="إضافة جامعة" record={{websiteSource:{resource:'universities',record:{}}}} />}{tab === 'main' && module === 'catalogManagement' && connection?.writesEnabled && can(user,'manageWebsite') && <SourceRecordActions label="إضافة دولة" record={{websiteSource:{resource:'countries',record:{}}}} />}{tab === 'main' && module === 'scholarships' && connection?.writesEnabled && can(user,'manageWebsite') && <SourceRecordActions label="إضافة منحة" record={{websiteSource:{resource:'scholarshipCatalog',record:{}}}} />}<Button variant="secondary" disabled={loading} onClick={refresh}>تحديث</Button></div></div></Card>
     {errors.map(error => <p key={error} role="alert" className="website-error">{error}</p>)}
     {connection && !connection.ready && <p role="status">ربط الموقع غير مفعّل؛ السجلات الحالية متاحة.</p>}
     {tab === 'main' && (module === 'catalogManagement' ? <WebsitePage embedded resources={['countries','universities','programs','scholarshipCatalog','studyFields']} /> : children)}

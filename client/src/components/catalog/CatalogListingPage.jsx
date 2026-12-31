@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { api } from '../../api.js';
-import { Card, Spinner, Toast } from '../UI.jsx';
+import { Button, Card, Spinner, Toast } from '../UI.jsx';
 import { useUnifiedCatalog } from '../UnifiedSectionContext.jsx';
 import SourceRecordActions from '../SourceRecordActions.jsx';
+import {Link} from 'react-router-dom';
+import {useAuth} from '../../auth.jsx';
+import {canOpenModule} from '../../permissions.js';
 
 function matchesQuery(query, values) {
   if (!query) return true;
@@ -84,6 +87,9 @@ export default function CatalogListingPage({
   const catalog = useUnifiedCatalog(localCatalog);
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState({});
+  const [page, setPage] = useState(1);
+  const {user} = useAuth();
+  useEffect(() => setPage(1), [filters, searchQuery]);
 
   useEffect(() => {
     let active = true;
@@ -127,35 +133,25 @@ export default function CatalogListingPage({
     [filters, getSearchValues, preparedFilters, rows, searchQuery]
   );
 
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / 50));
+  const currentPage = Math.min(page, pageCount);
   if (loading) return <div className="loading-page"><Spinner />{loadingText}</div>;
 
   return (
     <>
-      <div className="kpi-grid finance-kpis">
-        {cards(catalog).map(({ key, icon: Icon, label, value, help }) => (
-          <Card className="kpi-card" key={key}>
-            <div className="kpi-icon"><Icon /></div>
-            <div className="kpi-meta">
-              <span>{label}</span>
-              <strong>{value}</strong>
-              <small>{help}</small>
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      <Card className="settings-card field-full">
+      <Card className="catalog-workbench">
         <div className="section-head">
           <div>
             <p className="eyebrow">الدليل الدراسي</p>
-            <h2>عناصر التصفية والبحث</h2>
+            <h2>البحث في الدليل</h2>
             <span>استخدم البحث النصي والفلاتر للوصول السريع إلى النتائج المطلوبة داخل هذا القسم.</span>
           </div>
         </div>
 
+        <div className="catalog-summary-strip">{cards(catalog).map(({key,label,value}) => <span key={key}><strong>{value}</strong> {label}</span>)}</div>
         <div className="catalog-toolbar">
           <CatalogSearch value={searchQuery} onChange={setSearchQuery} placeholder={searchPlaceholder} />
-          <div className="catalog-results-count">النتائج المعروضة: {filteredRows.length}</div>
+          <div className="table-actions"><span className="catalog-results-count">النتائج المطابقة: {filteredRows.length}</span><Button type="button" variant="secondary" onClick={() => {setSearchQuery('');setFilters({});}}>مسح الفلاتر</Button>{canOpenModule(user,'universities') && <Link className="btn btn-primary" to="/universities">مقارنة الأسعار وتجهيز PDF</Link>}</div>
         </div>
 
         <div className="catalog-filters-grid">
@@ -174,15 +170,16 @@ export default function CatalogListingPage({
       <Card className="settings-card field-full">
         <div className="section-head">
           <div>
-            <p className="eyebrow">البيانات المستوردة</p>
-            <h2>{emptyText === '' ? 'النتائج' : 'جدول البيانات'}</h2>
+            <p className="eyebrow">نتائج الدليل الموحد</p>
+            <h2>{'النتائج'}</h2>
             <span>يعرض هذا الجدول البيانات بعد تطبيق التصفية والبحث.</span>
           </div>
         </div>
 
-        <CatalogTable columns={columns} rows={filteredRows} emptyText={emptyText} />
+        <CatalogTable columns={columns} rows={filteredRows.slice((currentPage - 1) * 50, currentPage * 50)} emptyText={emptyText} />
       </Card>
 
+      <div className="catalog-pagination" aria-label="صفحات النتائج"><Button type="button" variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>السابق</Button><span>صفحة {currentPage} من {pageCount}</span><Button type="button" variant="secondary" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>التالي</Button></div>
       <Toast toast={toast} onClose={() => setToast(null)} />
     </>
   );

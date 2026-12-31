@@ -56,7 +56,7 @@ const modules = [
   { to: '/activity', label: 'سجل النشاط', icon: Activity, roles: ['admin', 'management'] },
   { to: '/university-management', label: 'إدارة الجامعات', icon: Building2, roles: ['admin','management','consultant'] },
   { to: '/countries', label: 'إدارة الدول', icon: Building2, roles: ['admin','management'] },
-  { to: '/universities', label: 'دليل الجامعات', icon: Building2, roles: ['admin', 'management', 'consultant'] },
+  { to: '/universities', label: 'دليل الجامعات وعروض PDF', icon: Building2, roles: ['admin', 'management', 'consultant'] },
   { to: '/programs', label: 'البرامج', icon: BookOpenCheck, roles: ['admin', 'management'] },
   { to: '/scholarships', label: 'المنح', icon: Sparkles, roles: ['admin', 'management'] },
   { to: '/catalog-management', label: 'إدارة الدليل الدراسي', icon: Building2, roles: ['admin', 'management'] },

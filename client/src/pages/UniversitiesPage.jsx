@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { EyeOff, FileDown, Search, UserRound } from 'lucide-react';
+import { Check, FileDown, Search, RotateCcw } from 'lucide-react';
 import { api, apiDownload, formatMoney } from '../api.js';
-import { Badge, Button, Card, Field, Spinner, Toast } from '../components/UI.jsx';
+import { Badge, Button, Card, Field, Modal, Spinner, Toast } from '../components/UI.jsx';
 import { useUnifiedCatalog } from '../components/UnifiedSectionContext.jsx';
 import CatalogMultiFilter from '../components/CatalogMultiFilter.jsx';
-import UniversityDirectory from '../components/UniversityDirectory.jsx';
 import SourceRecordActions from '../components/SourceRecordActions.jsx';
 
 const defaultFilters = {
@@ -32,12 +31,13 @@ function unique(values) {
 }
 
 function parseAmount(raw) {
-  const match = String(raw || '').match(/[\d.]+/);
+  const match = String(raw || '').replace(/,/g, '').match(/[\d.]+/);
   return match ? Number(match[0]) : 0;
 }
 
 function parseCurrency(raw, fallback = 'USD') {
   const value = String(raw || '');
+  if (/^[A-Z]{3}$/.test(value)) return value;
   if (value.includes('EUR')) return 'EUR';
   if (value.includes('TRY')) return 'TRY';
   return fallback;
@@ -50,12 +50,12 @@ function normalizePrograms(catalog) {
     country: item.country || '',
     city: item.city || '',
     degree: item.degree || '',
-    major: item.department || item.program || '',
+    major: item.major || item.title || item.department || item.program || '',
     language: item.language || '',
     availability: item.availability || 'Available',
     tuitionFee: parseAmount(item.fees),
     cashFee: parseAmount(item.discount_fees || item.fees),
-    depositAmount: parseAmount(item.deposit_amount || item.deposit || item.advance_payment),
+    depositAmount: parseAmount(item.deposit_amount || item.deposit || item.advance_payment || item.depositFee),
     prepFee: parseAmount(item.prep_school_fee || item.prep_fee),
     currency: parseCurrency(item.currency || item.fees || item.discount_fees),
     campus: item.campus_name || '',
@@ -71,7 +71,10 @@ export default function UniversitiesPage() {
   const [filters, setFilters] = useState(defaultFilters);
   const [quoteForm, setQuoteForm] = useState(defaultQuoteForm);
   const [search, setSearch] = useState('');
-  const [hiddenIds, setHiddenIds] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [review, setReview] = useState(false);
+  const [page, setPage] = useState(1);
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
   useEffect(() => {
@@ -125,25 +128,22 @@ export default function UniversitiesPage() {
         const matchesLanguages = !filters.languages.length || filters.languages.includes(row.language);
         const matchesMinPrice = !filters.minPrice || row.cashFee >= Number(filters.minPrice);
         const matchesMaxPrice = !filters.maxPrice || row.cashFee <= Number(filters.maxPrice);
-        const notHidden = !hiddenIds.includes(row.id);
-        return matchesSearch && matchesCountry && matchesCity && matchesAvailability && matchesUniversity && matchesDegree && matchesMajor && matchesLanguages && matchesMinPrice && matchesMaxPrice && notHidden;
+        return matchesSearch && matchesCountry && matchesCity && matchesAvailability && matchesUniversity && matchesDegree && matchesMajor && matchesLanguages && matchesMinPrice && matchesMaxPrice;
       }),
-    [filters, hiddenIds, rows, search]
+    [filters, rows, search]
   );
 
-  const toggleListValue = (key, value) => {
-    setFilters(current => ({
-      ...current,
-      [key]: current[key].includes(value) ? current[key].filter(item => item !== value) : [...current[key], value]
-    }));
-  };
-
-  const hideRow = rowId => {
-    setHiddenIds(current => (current.includes(rowId) ? current : [...current, rowId]));
-  };
+  const selected = useMemo(() => rows.filter(row => selectedIds.includes(row.id)), [rows, selectedIds]);
+  const displayed = review ? selected : filtered;
+  const pageCount = Math.max(1, Math.ceil(displayed.length / 24));
+  const currentPage = Math.min(page, pageCount);
+  const visibleRows = displayed.slice((currentPage - 1) * 24, currentPage * 24);
+  useEffect(() => setPage(1), [filters, search, review]);
+  const toggleRow = id => setSelectedIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
+  const resetFilters = () => {setFilters(defaultFilters); setSearch(''); setReview(false);};
 
   const generateQuote = async () => {
-    if (!filtered.length) {
+    if (!selected.length) {
       setToast({ type: 'error', message: 'لا توجد نتائج حالية لإضافتها إلى ملف الـ PDF.' });
       return;
     }
@@ -159,9 +159,9 @@ export default function UniversitiesPage() {
         body: JSON.stringify({
           student: {
             ...quoteForm,
-            targetCountry: quoteForm.targetCountry || filters.country || filtered[0]?.country || ''
+            targetCountry: quoteForm.targetCountry || filters.country || selected[0]?.country || ''
           },
-          items: filtered
+          items: selected
         })
       });
       const url = URL.createObjectURL(blob);
@@ -173,6 +173,7 @@ export default function UniversitiesPage() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+      setQuoteOpen(false);
       setToast({ message: 'تم إنشاء ملف PDF وتنزيله بنجاح.' });
     } catch (error) {
       setToast({ type: 'error', message: error.message });
@@ -185,48 +186,14 @@ export default function UniversitiesPage() {
 
   return (
     <>
-      <UniversityDirectory universities={catalog.universities || []} />
-      <Card className="settings-card field-full">
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">Quote Generator</p>
-            <h2>البحث المتقدم والعرض السعري</h2>
-            <span>نتائج الفلترة الحالية تدخل تلقائيًا في ملف الـ PDF، وزر الإخفاء فقط هو الذي يستبعد أي جامعة من الملف.</span>
-          </div>
+      <Card className="catalog-workbench">
+        <div className="catalog-workbench-head">
+          <div><p className="eyebrow">دليل الجامعات وعروض الأسعار</p><h2>اختار التخصص، قارن الأسعار، وجهّز عرض الطالب</h2>
+            <p>قائمة واحدة للجامعات والبرامج. حدد العروض المناسبة لتضمينها في ملف الطالب.</p></div>
+          <Button type="button" onClick={() => setQuoteOpen(true)} disabled={!selected.length}><FileDown size={18} /> تصدير عرض أسعار PDF ({selected.length})</Button>
         </div>
-
-        <div className="catalog-toolbar">
-          <label className="catalog-search">
-            <Search size={16} />
-            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="ابحث بالجامعة أو التخصص أو المدينة..." />
-          </label>
-          <div className="catalog-actions">
-            <div className="catalog-results-count">النتائج الحالية: {filtered.length}</div>
-            <Button onClick={generateQuote} type="button" disabled={generatingPdf}>
-              <FileDown size={16} />
-              {generatingPdf ? 'Generating PDF...' : 'Generate PDF'}
-            </Button>
-          </div>
-        </div>
-
-        <div className="crm-grid crm-grid-two" style={{ marginBottom: 18 }}>
-          <Field label="اسم الطالب">
-            <input value={quoteForm.studentName} onChange={event => setQuoteForm(current => ({ ...current, studentName: event.target.value }))} placeholder="اسم الطالب كما سيظهر في العرض" />
-          </Field>
-          <Field label="رقم الهاتف">
-            <input value={quoteForm.studentPhone} onChange={event => setQuoteForm(current => ({ ...current, studentPhone: event.target.value }))} placeholder="+20..." />
-          </Field>
-          <Field label="البريد الإلكتروني">
-            <input value={quoteForm.studentEmail} onChange={event => setQuoteForm(current => ({ ...current, studentEmail: event.target.value }))} placeholder="student@email.com" />
-          </Field>
-          <Field label="الدولة المستهدفة">
-            <input value={quoteForm.targetCountry} onChange={event => setQuoteForm(current => ({ ...current, targetCountry: event.target.value }))} placeholder="مثل: تركيا أو ألمانيا" />
-          </Field>
-          <Field label="ملاحظات العرض" className="field-full">
-            <textarea value={quoteForm.notes} onChange={event => setQuoteForm(current => ({ ...current, notes: event.target.value }))} rows={3} placeholder="أي ملاحظات إضافية تظهر داخل ملف العرض..." />
-          </Field>
-        </div>
-
+        <div className="catalog-summary-strip"><span><strong>{catalog.universities?.length || 0}</strong> جامعة</span><span><strong>{rows.length}</strong> برنامج</span><span><strong>{filtered.length}</strong> نتيجة مطابقة</span><span><strong>{selected.length}</strong> اختيار للملف</span></div>
+        <label className="catalog-search"><Search size={18}/><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="ابحث بالتخصص أو الجامعة أو المدينة..." /></label>
         <div className="catalog-filters-grid">
           <Field label="الدولة">
             <select className="catalog-filter-select" value={filters.country} onChange={event => setFilters({ ...filters, country: event.target.value, cities: [] })}>
@@ -252,6 +219,8 @@ export default function UniversitiesPage() {
               {majors.map(option => <option key={option} value={option} />)}
             </datalist>
           </Field>
+        </div>
+        <details className="catalog-advanced"><summary>فلاتر إضافية: السعر، اللغة، المدينة والإتاحة</summary><div className="catalog-filters-grid">
           <Field label="أقل سعر">
             <input type="number" value={filters.minPrice} onChange={event => setFilters({ ...filters, minPrice: event.target.value })} />
           </Field>
@@ -268,47 +237,25 @@ export default function UniversitiesPage() {
           </Field>
           <CatalogMultiFilter label="المدن" options={availableCities} value={filters.cities} onChange={cities=>setFilters(current=>({...current,cities}))}/>
           <CatalogMultiFilter label="لغات الدراسة" options={languages} value={filters.languages} onChange={languages=>setFilters(current=>({...current,languages}))}/>
-        </div>
+        </div></details>
+        <div className="catalog-selection-bar"><div className="table-actions">
+          <Button variant="secondary" type="button" disabled={!filtered.length} onClick={() => setSelectedIds(current => [...new Set([...current, ...filtered.map(row => row.id)])])}>تحديد النتائج المطابقة ({filtered.length})</Button>
+          <Button variant={review ? 'primary' : 'secondary'} type="button" onClick={() => setReview(current => !current)}>{review ? 'الرجوع لكل النتائج' : `مراجعة الاختيارات (${selected.length})`}</Button>
+          <Button variant="ghost" type="button" disabled={!selected.length} onClick={() => setSelectedIds([])}>مسح الاختيارات</Button>
+        </div><Button variant="ghost" type="button" onClick={resetFilters}><RotateCcw size={16}/> مسح الفلاتر</Button></div>
       </Card>
-
-      <Card className="quote-cart-card">
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">PDF Scope</p>
-            <h2>العناصر التي ستظهر في الملف</h2>
-            <span>{filtered.length} تخصص/جامعة من نتائج الفلترة الحالية ستدخل تلقائيًا في ملف العرض.</span>
-          </div>
-          <Badge tone="purple">{filtered.length}</Badge>
-        </div>
-        <div className="daily-report-lock card" style={{ marginBottom: 14 }}>
-          <div className="daily-report-lock-head">
-            <UserRound size={18} />
-            <div>
-              <strong>{quoteForm.studentName || 'لم يتم إدخال اسم الطالب بعد'}</strong>
-              <span>{quoteForm.studentPhone || 'بدون رقم هاتف'} {quoteForm.studentEmail ? `· ${quoteForm.studentEmail}` : ''}</span>
-            </div>
-          </div>
-        </div>
-        <div className="selection-tags">
-          {hiddenIds.length > 0 ? (
-            <Button variant="secondary" type="button" onClick={() => setHiddenIds([])}>
-              إلغاء كل الإخفاءات
-            </Button>
-          ) : null}
-          {!filtered.length && <div className="kanban-empty">لا توجد نتائج ظاهرة حاليًا. عدّل الفلاتر أو ألغِ الإخفاء لإضافة نتائج إلى الملف.</div>}
-        </div>
-      </Card>
-
+      <div className="catalog-result-heading"><h2>{review ? 'اختيارات ملف الطالب' : 'النتائج المطابقة'} <Badge tone="purple">{displayed.length}</Badge></h2><span>الأسعار حسب كل برنامج وعملته</span></div>
+      {!displayed.length && <Card><p role="status">{review ? 'لم تحدد عروضًا بعد. ارجع للنتائج واختر البرامج المناسبة.' : 'لا توجد نتائج مطابقة. جرّب تعديل الفلاتر.'}</p></Card>}
       <div className="catalog-grid university-results-grid">
-        {filtered.map(row => (
-          <Card className="university-card" key={row.id}>
+        {visibleRows.map(row => (
+          <Card className={`university-card ${selectedIds.includes(row.id) ? 'quote-selected' : ''}`} key={row.id}>
             <div className="university-card-head">
               <div>
                 <strong>{row.university}</strong>
                 <span>{row.city || '—'} / {row.country || '—'}</span>
               </div>
               <Badge tone={row.availability === 'Available' ? 'green' : row.availability === 'Quota Full' ? 'amber' : 'red'}>
-                {row.availability}
+                {({Available:'متاح','Not Available':'غير متاح','Quota Full':'اكتمل العدد'})[row.availability] || row.availability}
               </Badge>
             </div>
 
@@ -328,15 +275,24 @@ export default function UniversitiesPage() {
 
             <div className="catalog-actions">
               <SourceRecordActions record={row.raw} />
-              <Button variant="secondary" onClick={() => hideRow(row.id)} type="button">
-                <EyeOff size={15} />
-                إخفاء
-              </Button>
+              <Button variant={selectedIds.includes(row.id) ? 'primary' : 'secondary'} aria-pressed={selectedIds.includes(row.id)} onClick={() => toggleRow(row.id)} type="button"><Check size={15} /> {selectedIds.includes(row.id) ? 'محدد للملف — إلغاء التحديد' : 'إضافة إلى عرض الطالب'}</Button>
             </div>
           </Card>
         ))}
       </div>
 
+      <div className="catalog-pagination" aria-label="صفحات النتائج"><Button variant="secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>السابق</Button><span>صفحة {currentPage} من {pageCount}</span><Button variant="secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>التالي</Button></div>
+      <Modal open={quoteOpen} onClose={() => !generatingPdf && setQuoteOpen(false)} title="تصدير عرض أسعار للطالب" subtitle={`سيشمل الملف ${selected.length} برنامجًا محددًا، بما فيها اختياراتك من فلاتر أخرى.`}>
+        <div className="form-grid">
+          <Field label="اسم الطالب"><input required value={quoteForm.studentName} onChange={event => setQuoteForm(current => ({...current, studentName: event.target.value}))} /></Field>
+          <Field label="رقم الهاتف"><input value={quoteForm.studentPhone} onChange={event => setQuoteForm(current => ({...current, studentPhone: event.target.value}))} /></Field>
+          <Field label="البريد الإلكتروني"><input type="email" value={quoteForm.studentEmail} onChange={event => setQuoteForm(current => ({...current, studentEmail: event.target.value}))} /></Field>
+          <Field label="الدولة المستهدفة"><input value={quoteForm.targetCountry} onChange={event => setQuoteForm(current => ({...current, targetCountry: event.target.value}))} /></Field>
+          <Field label="ملاحظات العرض" className="field-full"><textarea rows={3} value={quoteForm.notes} onChange={event => setQuoteForm(current => ({...current, notes: event.target.value}))}/></Field>
+        </div>
+        <div className="form-actions"><Button type="button" disabled={generatingPdf || !selected.length} onClick={generateQuote}><FileDown size={16}/>{generatingPdf ? 'جارٍ تجهيز الملف...' : 'تنزيل ملف PDF'}</Button><Button type="button" variant="secondary" disabled={generatingPdf} onClick={() => setQuoteOpen(false)}>رجوع للاختيارات</Button></div>
+      </Modal>
+      {selected.length > 0 && <><aside className="catalog-quote-dock" aria-label="عرض الطالب المحدد"><strong>{selected.length} برنامج في ملف الطالب</strong><div className="table-actions"><Button variant="secondary" type="button" onClick={() => setReview(true)}>مراجعة الملف</Button><Button type="button" onClick={() => setQuoteOpen(true)}><FileDown size={16}/> تجهيز PDF</Button></div></aside><div className="catalog-dock-space"/></>}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </>
   );

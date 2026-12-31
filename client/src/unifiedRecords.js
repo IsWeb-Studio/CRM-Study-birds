@@ -33,3 +33,19 @@ export function mergeRecords(local, remote, resource, native = []) {
   });
   return [...merged, ...remaining.values()];
 }
+
+// Catalog DTOs retain the website id even when they have no websiteSource.
+// Join only exact identities; matching names can represent different offers.
+export function mergeCatalogRecords(local, remote, resource) {
+  const remaining = new Map(remote.map(row => [String(row.websiteSource?.id || row.id), row]));
+  const rows = local.map(row => {
+    const identity = String(row.websiteSource?.resource === resource ? row.websiteSource.id : row.id);
+    const match = remaining.get(identity);
+    if (!match) return row;
+    remaining.delete(identity);
+    return {...row, ...match, id: row.id};
+  });
+  return [...rows, ...remaining.values()].sort((a, b) =>
+    [a.name, a.university, a.department, a.degree, a.language, a.id].join(' ').localeCompare(
+      [b.name, b.university, b.department, b.degree, b.language, b.id].join(' '), 'ar'));
+}
