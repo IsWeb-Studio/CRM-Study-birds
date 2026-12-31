@@ -1,11 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MongoClient, BSON} from 'mongodb';
+import {MongoClient, BSON, GridFSBucket, ObjectId} from 'mongodb';
+import {gzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
 import {createCatalogStateStorage} from './catalogStateStorage.js';
 import {mountWebsiteRoutes} from './integrations/website/website.service.js';
 import {createAtomicDbAdapter} from './integrations/website/atomicDbAdapter.js';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 
 const uri = process.env.CATALOG_STORAGE_TEST_URI;
+test('old v1 catalog versions hydrate and v2 preserves dates and BSON identities', {skip: !uri}, async () => {
+  const client=await new MongoClient(uri).connect();
+  try {
+    const db=client.db('catalog_encoding_compatibility'),namespace='fixture';
+    const original={websiteCatalogArchive:{date:new Date('2026-01-01'),id:new ObjectId(),price:4500}};
+    const bytes=Buffer.from(BSON.EJSON.stringify(original,{relaxed:false}));
+    const bucket=new GridFSBucket(db,{bucketName:'catalog_state'}),upload=bucket.openUploadStream('old-version');
+    await new Promise((resolve,reject)=>{upload.once('finish',resolve);upload.once('error',reject);upload.end(gzipSync(bytes));});
+    const reference={namespace,fileId:upload.id,encoding:'ejson-gzip-v1',bytes:bytes.length,digest:createHash('sha256').update(bytes).digest('hex')};
+    const old={payload:{settings:{}},catalogState:reference};
+    const store=createCatalogStateStorage(db,namespace),data=await store.hydrate(old);
+    assert.deepEqual(data.websiteCatalogArchive,original.websiteCatalogArchive);
+    const next=await store.prepare({...data,websiteCatalogArchive:{...data.websiteCatalogArchive,price:4600}});
+    assert.equal(next.reference.encoding,'ejson-gzip-v2');
+    const restored=await createCatalogStateStorage(db,namespace).hydrate({payload:next.payload,catalogState:next.reference});
+    assert(restored.websiteCatalogArchive.date instanceof Date);
+    assert(restored.websiteCatalogArchive.id.equals(original.websiteCatalogArchive.id));
+    assert.equal(restored.websiteCatalogArchive.price,4600);
+    assert.deepEqual(data.websiteCatalogArchive,original.websiteCatalogArchive);
+  } finally {await client.close();}
+});
+test('7586 program requests and verified catalog writes fit the production 256MiB heap', {skip: !uri,timeout:60000}, async () => {
+  const child=spawn(process.execPath,['--max-old-space-size=256',fileURLToPath(new URL('./integrations/website/catalogMemory.fixture.js',import.meta.url))],{windowsHide:true,env:{...process.env,CATALOG_STORAGE_TEST_URI:uri,NODE_OPTIONS:''},stdio:['ignore','pipe','pipe']});
+  let output='';child.stdout.on('data',chunk=>{output+=chunk;});child.stderr.on('data',chunk=>{output+=chunk;});
+  const code=await new Promise((resolve,reject)=>{child.once('exit',resolve);child.once('error',reject);});
+  assert.equal(code,0,output);
+  const metric=JSON.parse(output.trim().split(/\r?\n/).at(-1));
+  assert.equal(metric.programs,7586);assert(metric.peakHeapMiB<240);
+  console.log('Catalog memory regression:',JSON.stringify(metric));
+});
 test('large catalog roundtrip, restart, failed commit and integrity protection', {skip: !uri}, async () => {
   assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:/);
   const client = await new MongoClient(uri).connect();

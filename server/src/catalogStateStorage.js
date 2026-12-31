@@ -7,14 +7,25 @@ export const catalogStateFields = ['websiteCatalogRows', 'websiteCatalogSnapshot
 const zip = promisify(gzip), unzip = promisify(gunzip);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const owns = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+const encoding = 'ejson-gzip-v2';
+// Serialize ordinary API DTOs directly. EJSON.stringify first clones the entire
+// tree, which doubles the live catalog on memory-constrained instances.
+function encode(value) {
+  return Buffer.from(JSON.stringify(value, function(key, item) {
+    const original = this[key];
+    return original instanceof Date || original?._bsontype || typeof original === 'bigint' || typeof original === 'number' && !Number.isFinite(original)
+      ? BSON.EJSON.serialize(original, {relaxed: false}) : item;
+  }));
+}
+const sameReference = (a, b) => a && b && String(a.fileId) === String(b.fileId) && a.digest === b.digest && a.bytes === b.bytes && a.namespace === b.namespace && a.encoding === b.encoding;
 
 // Only auxiliary catalog copies move out of app_state. Immutable GridFS versions
 // are retained, and their reference is committed atomically with the main state.
 export function createCatalogStateStorage(db, namespace) {
   const bucket = new GridFSBucket(db, {bucketName: 'catalog_state', chunkSizeBytes: 1024 * 1024});
   let active;
-  async function download(reference) {
-    if (reference.namespace !== namespace || reference.encoding !== 'ejson-gzip-v1') {
+  async function download(reference, decode = true) {
+    if (reference.namespace !== namespace || !['ejson-gzip-v1', encoding].includes(reference.encoding)) {
       throw new Error('Invalid catalog state reference');
     }
     const chunks = [];
@@ -23,12 +34,14 @@ export function createCatalogStateStorage(db, namespace) {
     if (bytes.length !== reference.bytes || digest(bytes) !== reference.digest) {
       throw new Error('Catalog state integrity check failed');
     }
-    return BSON.EJSON.parse(bytes.toString('utf8'));
+    return decode ? BSON.EJSON.parse(bytes.toString('utf8')) : undefined;
   }
   const refs = data => catalogStateFields.map(key => data[key]);
   return {
     async hydrate(record) {
-      const external = record.catalogState ? await download(record.catalogState) : {};
+      const external = sameReference(record.catalogState, active?.reference)
+        ? Object.fromEntries(catalogStateFields.map((key, index) => [key, active.refs[index]]).filter(([,value]) => value !== undefined))
+        : record.catalogState ? await download(record.catalogState) : {};
       const payload = {...record.payload};
       for (const key of catalogStateFields) {
         // An older server can still write inline during a rolling deployment.
@@ -50,22 +63,22 @@ export function createCatalogStateStorage(db, namespace) {
         return {payload, reference: active.reference, committed() {}};
       }
       if (!Object.keys(auxiliary).length) return {payload, reference: null, committed() {active = undefined;}};
-      const bytes = Buffer.from(BSON.EJSON.stringify(auxiliary, {relaxed: false}));
+      const bytes = encode(auxiliary);
       const hash = digest(bytes);
       let reference = active?.reference?.digest === hash ? active.reference : undefined;
       if (!reference) {
         const compressed = await zip(bytes);
         const upload = bucket.openUploadStream('catalog-state.json.gz', {
-          metadata: {namespace, digest: hash, encoding: 'ejson-gzip-v1'}
+          metadata: {namespace, digest: hash, encoding}
         });
         await new Promise((resolve, reject) => {
           upload.once('error', reject);
           upload.once('finish', resolve);
           upload.end(compressed);
         });
-        reference = {namespace, fileId: upload.id, digest: hash, bytes: bytes.length, encoding: 'ejson-gzip-v1'};
+        reference = {namespace, fileId: upload.id, digest: hash, bytes: bytes.length, encoding};
         // Never remove the inline copy before its external replacement is verified.
-        await download(reference);
+        await download(reference, false);
       }
       return {payload, reference, committed() {active = {reference, refs: currentRefs};}};
     }

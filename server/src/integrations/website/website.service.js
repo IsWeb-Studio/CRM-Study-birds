@@ -4,6 +4,7 @@ import {canReadLocal,localStates,localSummary,markLocalRead,localDetail,localUnr
 import { createHmac } from 'node:crypto';
 import {conversationKey,updateConversationWorkspace} from './conversationWorkspace.js';
 import {loadCatalogSnapshot} from './catalogSnapshot.js';
+import {catalogListRow} from './catalogListRow.js';
 import { materializeWebsiteRows, nativeResources } from './nativeRecords.js';
 import { randomUUID,createHash } from 'node:crypto';
 import { canOpenModule } from '../../auth.js';
@@ -74,6 +75,11 @@ const revisionCatalog = new Set(['countries','universities','programs','studyFie
 const mediaUploads={universities:{path:'/universities/upload-images',field:'files'},countries:{path:'/admin/countries/upload-image'},studyFields:{path:'/admin/study-fields/upload-image'},testimonials:{path:'/admin/testimonials/upload-avatar'},recognitions:{path:'/admin/recognitions/upload-image'},contentServices:{path:'/admin/our-services/upload-image'},ourStory:{path:'/admin/our-story/upload-image'},exhibitions:{path:'/admin/exhibitions/upload-image'},upcomingEvent:{path:'/admin/upcoming-event/upload-image'},pastEvents:{path:'/admin/past-events/upload-media'}};
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+function resourceMetadata(key) {
+  const def = websiteResources[key];
+  if (!def) throw fail('قسم غير معروف.', 404);
+  return {singleton:Boolean(def.singleton),detailSupported:Boolean(def.detail),deletable:Boolean(def.deletable),uploadCreate:Boolean(def.uploadCreate),uploadSupported:Boolean(mediaUploads[key] || key==='services'),editFields:def.editFields || [],createFields:def.singleton?[]:def.createFields || (def.account?[]:def.editFields || []),actions:def.actions || {}};
+}
 export function websiteConfig(env = process.env) {
   const enabled = env.STUDY_BIRDS_ENABLED === 'true';
   const raw = String(env.STUDY_BIRDS_API_URL || '').trim();
@@ -116,10 +122,10 @@ export function createWebsiteClient({ config = () => websiteConfig(), fetchImpl 
   async function readList(path, collection) {
     const readPage=async page=>{
       const data=await request(`${path}${path.includes('?')?'&':'?'}page=${page}&limit=100&crmPagination=1`);
-      if(Array.isArray(data))return {rows:data,paginated:false};
+      if(Array.isArray(data))return {rows:data.map(row => catalogListRow(path, row)),paginated:false};
       const items=collection?data[collection]:data.items || data.data;
       if(!Array.isArray(items))throw fail('صيغة قائمة الموقع غير متوقعة.',502);
-      return {rows:items,paginated:Boolean(data.pagination),meta:data.pagination};
+      return {rows:items.map(row => catalogListRow(path, row)),paginated:Boolean(data.pagination),meta:data.pagination};
     };
     const first=await readPage(1),rows=[...first.rows];
     const pages=Number(first.meta?.totalPages);
@@ -187,7 +193,7 @@ export function createWebsiteClient({ config = () => websiteConfig(), fetchImpl 
     else result=await list(def.path,def.collection);
     if(key==='communitySuspensions')result.rows=result.rows.map(row=>({...row,suspensionId:row._id,_id:typeof row.user==='object'?row.user._id:row.user}));
     if (key === 'visaCases') result.rows = result.rows.map(row => ({ ...row, _id: row.applicationId }));
-    return { ...result, source: 'study-birds', fetchedAt: new Date().toISOString(), completeness: result.paginated ? 'paginated' : 'endpoint-limit', singleton: Boolean(def.singleton), detailSupported: Boolean(def.detail), deletable:Boolean(def.deletable),uploadCreate:Boolean(def.uploadCreate),uploadSupported:Boolean(mediaUploads[key] || key==='services'), editFields: def.editFields || [], createFields: def.singleton ? [] : def.createFields || (def.account ? [] : def.editFields || []), actions: def.actions || {} };
+    return { ...result, source: 'study-birds', fetchedAt: new Date().toISOString(), completeness: result.paginated ? 'paginated' : 'endpoint-limit', ...resourceMetadata(key) };
   }
   async function detail(key, id) {
     assertId(id);
@@ -426,6 +432,13 @@ export function mountWebsiteRoutes(app, { allowModule, allowAction, client, read
     res.json(await client.attachment(req.params.kind, req.params.id));
   }));
   app.get('/api/integrations/website/requests/:resource', sectionAccess(req => req.params.resource), wrap(async (req, res) => {
+    if (req.query?.metadata === '1') {
+      const key = req.params.resource;
+      const metadata = resourceMetadata(key);
+      const capabilities = Object.fromEntries(['edit','create','delete','upload'].map(action => [action,canWriteResource(req.user,key,action)]));
+      res.json({...metadata,rows:[],capabilities,actions:Object.fromEntries(Object.entries(metadata.actions).filter(([action])=>canWriteResource(req.user,key,action)))});
+      return;
+    }
     const relatedKeys = req.params.resource === 'students' ? ['applications','financials'].filter(key => allowed(req.user,key)) : [];
     const relatedPromise = Promise.allSettled(relatedKeys.map(key => client.resource(key)));
     let data;
@@ -449,7 +462,10 @@ export function mountWebsiteRoutes(app, { allowModule, allowAction, client, read
       related.forEach((result,index) => {if(result.status === 'fulfilled') materializeWebsiteRows(db,req.user.companyId,relatedKeys[index],result.value.rows,req.user.sub);});
     });
     }
-    try{data.rows=await attachReadState(req.params.resource,data.rows);}catch(error){data.readStateUnavailable=true;}
+    // Catalog screens observe read state for the visible page, not all 7,500+
+    // offers. Detail reads still receive a confirmed version individually.
+    if(catalogResource)data.readStateDeferred=true;
+    else try{data.rows=await attachReadState(req.params.resource,data.rows);}catch(error){data.readStateUnavailable=true;}
     data.relatedErrors = related.flatMap((result,index) => result.status === 'rejected' ? [`${websiteResources[relatedKeys[index]].label}: ${result.reason.message}`] : []);
     data.capabilities={edit:canWriteResource(req.user,req.params.resource,'edit'),create:canWriteResource(req.user,req.params.resource,'create'),delete:canWriteResource(req.user,req.params.resource,'delete'),upload:canWriteResource(req.user,req.params.resource,'upload')};
     data.actions=Object.fromEntries(Object.entries(data.actions || {}).filter(([key])=>canWriteResource(req.user,req.params.resource,key)));
