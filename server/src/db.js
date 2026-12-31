@@ -7,6 +7,7 @@ import mutationQueue from './integrations/website/twoWay/safeMutationQueue.cjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MongoClient } from 'mongodb';
+import {createCatalogStateStorage, catalogStateFields} from './catalogStateStorage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mongoUri = String(process.env.MONGODB_URI || '').trim();
@@ -24,6 +25,10 @@ let mongoCollectionPromise;
 let dbCache;
 let dbCacheExpiresAt = 0;
 let dbCachePromise;
+let catalogStateStorage;
+async function getCatalogStateStorage() {
+  return catalogStateStorage ||= createCatalogStateStorage(await getMongoDbHandle(), JSON.stringify([mongoCollectionName, mongoDocumentId]));
+}
 const dbCacheTtlMs = Math.max(1_000, Number(process.env.DB_CACHE_TTL_MS || 300_000));
 const atomicEnabled=process.env.CRM_ATOMIC_STORAGE_ENABLED==='true';
 let atomicAdapterPromise,activeAtomicAdapter;
@@ -263,12 +268,13 @@ async function readMongoDbUncached() {
   const record = await collection.findOne({ _id: mongoDocumentId });
 
   if (isValidAppDbShape(record?.payload)) {
-    const payload = record.payload;
+    const payload = await (await getCatalogStateStorage()).hydrate(record);
     const legacyCatalog = payload.educationCatalog;
     payload.educationCatalog = await getEducationCatalog(legacyCatalog);
-    if (hasEducationCatalogEntries(legacyCatalog)) {
-      // Migrate the large, immutable catalog out of app_state on the first startup.
-      await writeMongoDb(payload);
+    if (hasEducationCatalogEntries(legacyCatalog) || catalogStateFields.some(key => Object.hasOwn(record.payload, key))) {
+      // Compare the observed timestamp so a startup migration cannot overwrite
+      // requests still being handled by the previous rolling-deploy instance.
+      return writeMongoDb(payload, record);
     }
     dbCache = payload;
     dbCacheExpiresAt = Date.now() + dbCacheTtlMs;
@@ -297,21 +303,25 @@ async function readMongoDb() {
   }
 }
 
-async function writeMongoDb(data) {
+async function writeMongoDb(data, migrationRecord) {
   const collection = await getMongoCollection();
   await syncEducationCatalog(data.educationCatalog);
-  const storagePayload = { ...data, educationCatalog: emptyEducationCatalog() };
+  const prepared = await (await getCatalogStateStorage()).prepare(data);
+  const storagePayload = { ...prepared.payload, educationCatalog: emptyEducationCatalog() };
 
-  await collection.updateOne(
-    { _id: mongoDocumentId },
+  const result = await collection.updateOne(
+    { _id: mongoDocumentId, ...(migrationRecord ? {updatedAt: Object.hasOwn(migrationRecord, 'updatedAt') ? migrationRecord.updatedAt : {$exists: false}} : {}) },
     {
       $set: {
         payload: storagePayload,
+        catalogState: prepared.reference,
         updatedAt: new Date().toISOString()
       }
     },
-    { upsert: true }
+    { upsert: !migrationRecord }
   );
+  if (migrationRecord && !result.matchedCount) return readMongoDbUncached();
+  prepared.committed();
 
   // Keep the high-traffic entities queryable without changing legacy writers at once.
   await syncChangedReadModels(data);

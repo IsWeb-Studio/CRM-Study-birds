@@ -1,6 +1,8 @@
 ﻿import atomic from './twoWay/atomicAppStore.cjs';
+import {createCatalogStateStorage} from '../../catalogStateStorage.js';
 export function createAtomicDbAdapter({db,client,id,stateCollection,readModels,createEmpty,validate,normalizeCatalog,importCatalog,ttlMs=5000}){
  const store=atomic.createAtomicAppStore({db,client,id,stateCollection,readModels});
+ const catalogStorage=createCatalogStateStorage(db,JSON.stringify([stateCollection,id]));
  const snapshots=new WeakMap();let cached,expires=0,indexFlight;
  async function ensureIndexes(){
   if(!indexFlight)indexFlight=(async()=>{
@@ -14,7 +16,7 @@ export function createAtomicDbAdapter({db,client,id,stateCollection,readModels,c
  async function fresh(){
   const {record,catalog,token}=await store.read();
   if(record && !validate(record.payload))throw new Error('Invalid stored CRM data; refusing to replace it');
-  const data=record?.payload || createEmpty();
+  const data=record?await catalogStorage.hydrate(record):createEmpty();
   data.educationCatalog=normalizeCatalog(catalog?.catalog || data.educationCatalog);
   if(!record && !catalog)data.educationCatalog=await importCatalog().catch(()=>normalizeCatalog());
   snapshots.set(data,token);cached=data;expires=Date.now()+ttlMs;return data;
@@ -23,8 +25,10 @@ export function createAtomicDbAdapter({db,client,id,stateCollection,readModels,c
  async function write(data,{base=data}={}){
   const token=snapshots.get(base);if(!token)throw Object.assign(new Error('Refresh the storage snapshot before saving'),{status:409});
   await ensureIndexes();
-  const catalog=normalizeCatalog(data.educationCatalog),payload={...data,educationCatalog:normalizeCatalog()};
-  const next=await store.commit({payload,catalog,base:token,previous:base});
+  const prepared=await catalogStorage.prepare(data);
+  const catalog=normalizeCatalog(data.educationCatalog),payload={...prepared.payload,educationCatalog:normalizeCatalog()};
+  const next=await store.commit({payload,catalog,catalogState:prepared.reference,base:token,previous:base});
+  prepared.committed();
   snapshots.set(data,next);cached=data;expires=Date.now()+ttlMs;return data;
  }
  async function readCollection(name){

@@ -13,12 +13,13 @@ function createAtomicAppStore({db,client,id,stateCollection='app_state',readMode
    snapshot={record,catalog,token:{stateExists:!!record,catalogExists:!!catalog,stateRevision:record?.revision ?? 0,catalogRevision:catalog?.revision ?? 0,readModelsReady:record?.readModelsVersion===1}};
   },{readConcern:{level:'snapshot'},writeConcern:{w:'majority'}});return snapshot;}finally{await session.endSession();}
  }
- async function commit({payload,catalog,base,previous}){
+ async function commit({payload,catalog,catalogState,base,previous}){
   if(!base)throw conflict();
   const next={stateExists:true,catalogExists:true,stateRevision:base.stateRevision+1,catalogRevision:base.catalogRevision+1,readModelsReady:true};
   const session=client.startSession();
   try{await session.withTransaction(async()=>{
    const changed={payload,revision:next.stateRevision,readModelsVersion:1,updatedAt:new Date().toISOString()};
+   if(catalogState!==undefined)changed.catalogState=catalogState;
    if(base.stateExists){const result=await state.updateOne(revisionMatch(id,base.stateRevision),{$set:changed},{session});if(result.matchedCount!==1)throw conflict();}
    else await state.insertOne({_id:id,...changed},{session});
    const changedCatalog={catalog,revision:next.catalogRevision,updatedAt:changed.updatedAt};
