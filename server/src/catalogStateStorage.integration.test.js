@@ -112,3 +112,37 @@ test('actual db writer migrates inline legacy data and survives a fresh module r
     assert.equal((await restarted.readDb()).websiteCatalogRows[JSON.stringify(['company-test', 'studyFields'])].data.rows.length, 1703);
   } finally { await client.close(); }
 });
+
+test('startup migration preserves concurrent business writes without waiting for global idle', {skip: !uri}, async () => {
+  process.env.MONGODB_URI = uri;
+  process.env.MONGODB_DB_NAME = 'catalog_migration_concurrent';
+  process.env.MONGODB_DOCUMENT_ID = 'default';
+  process.env.CRM_ATOMIC_STORAGE_ENABLED = 'false';
+  const client = await new MongoClient(uri).connect();
+  const db = client.db(process.env.MONGODB_DB_NAME), state = db.collection('app_state');
+  let stop = false, writes = 0;
+  try {
+    await db.collection('education_catalog').insertOne({_id: 'default', catalog: {universities: [{id: 'fixture'}], programs: [], scholarships: []}});
+    await state.insertOne({_id: 'default', payload: {users: [], leads: [{id: 'keep'}], students: [], applications: [], settings: {concurrentWrites: 0},
+      educationCatalog: {universities: [], programs: [], scholarships: []}, websiteCatalogRows: {legacy: 'a'.repeat(11 * 1024 * 1024)}, websiteCatalogArchive: {id: 'keep-history'}}});
+    const writer = (async () => {
+      while (!stop) {
+        await state.updateOne({_id: 'default'}, {$inc: {'payload.settings.concurrentWrites': 1}, $set: {updatedAt: new Date().toISOString()}});
+        writes++;
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+    })();
+    try {
+      const app = await import('./db.js?concurrent-catalog-migration');
+      const logical = await app.readDb();
+      assert.equal(logical.websiteCatalogRows.legacy.length, 11 * 1024 * 1024);
+      assert.equal(logical.websiteCatalogArchive.id, 'keep-history');
+      assert(logical.settings.concurrentWrites > 0);
+    } finally {stop = true; await writer;}
+    const saved = await state.findOne({_id: 'default'});
+    assert.equal(saved.payload.settings.concurrentWrites, writes);
+    assert(saved.catalogState.fileId);
+    assert.equal(saved.payload.websiteCatalogRows, undefined);
+    assert.deepEqual(saved.payload.leads, [{id: 'keep'}]);
+  } finally {await client.close();}
+});

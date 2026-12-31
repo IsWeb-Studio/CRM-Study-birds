@@ -269,9 +269,24 @@ async function readMongoDbUncached() {
 
   if (isValidAppDbShape(record?.payload)) {
     const payload = await (await getCatalogStateStorage()).hydrate(record);
+    const inlineFields = catalogStateFields.filter(key => Object.hasOwn(record.payload, key));
+    if (inlineFields.length) {
+      const prepared = await (await getCatalogStateStorage()).prepare(payload);
+      // Move only catalog fields. Other requests can update the business state
+      // during a rolling deployment without starving or being overwritten by us.
+      const filter = {_id: mongoDocumentId};
+      for (const key of catalogStateFields) filter[`payload.${key}`] = Object.hasOwn(record.payload, key)
+        ? {$eq: record.payload[key]} : {$exists: false};
+      const migrated = await collection.updateOne(filter, {
+        $set: {catalogState: prepared.reference},
+        $unset: Object.fromEntries(inlineFields.map(key => [`payload.${key}`, '']))
+      });
+      if (migrated.matchedCount) prepared.committed();
+      return readMongoDbUncached();
+    }
     const legacyCatalog = payload.educationCatalog;
     payload.educationCatalog = await getEducationCatalog(legacyCatalog);
-    if (hasEducationCatalogEntries(legacyCatalog) || catalogStateFields.some(key => Object.hasOwn(record.payload, key))) {
+    if (hasEducationCatalogEntries(legacyCatalog)) {
       // Compare the observed timestamp so a startup migration cannot overwrite
       // requests still being handled by the previous rolling-deploy instance.
       return writeMongoDb(payload, record);
