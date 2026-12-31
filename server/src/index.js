@@ -2,6 +2,7 @@ import {createMetaWebhookRuntime} from './integrations/meta/metaWebhookRuntime.j
 import {processMetaWebhookRecord} from './integrations/meta/metaWebhookProcessor.js';
 import {installReadiness} from './startupReadiness.js';
 import {restoreLegacyDefaultCompany} from './legacyCompany.js';
+import {localRevision,markLocalRead,localSummary} from './integrations/website/localReadState.js';
 import {mountTwoWayReadiness} from './integrations/website/twoWay/readiness.js';
 import {loadCatalogSnapshot} from './integrations/website/catalogSnapshot.js';
 import {mountFinancialReconciliation} from './integrations/website/financialReconciliation.js';
@@ -3768,7 +3769,8 @@ app.post('/api/conversations/bulk', async (req, res) => {
       }
 
       if (operation === 'mark_read') {
-        conversation.unreadCount = 0;
+        markLocalRead(db,req.user,'crm:conversations',conversation.id,localRevision(conversation));
+        continue;
       }
 
       if (operation === 'priority') {
@@ -3785,6 +3787,7 @@ app.post('/api/conversations/bulk', async (req, res) => {
     return {
       updatedCount: conversations.length,
       operation,
+      ...(operation==='mark_read'?{readResources:{'crm:conversations':localSummary(db,req.user)['crm:conversations']}}:{}),
       ids: conversations.map(item => item.id)
     };
   });

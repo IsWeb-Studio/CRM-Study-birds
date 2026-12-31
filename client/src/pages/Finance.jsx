@@ -770,6 +770,7 @@ export default function Finance() {
       </Modal>
 
       <Modal open={paymentOpen} onClose={() => setPaymentOpen(false)} title={`تسجيل دفعة · ${selected?.number || ''}`} size="lg">
+        {selected && <ReadRecord record={selected} resource="crm:invoices"/>}
         <form className="form-grid" onSubmit={savePayment}>
           <Field label="المبلغ">
             <input
@@ -838,8 +839,8 @@ export default function Finance() {
         </form>
       </Modal>
 
-      {selected && (historyOpen || paymentOpen) && <ReadRecord record={selected} resource="crm:invoices"/>}
       <Modal open={historyOpen} onClose={() => setHistoryOpen(false)} title={`سجل السندات · ${selected?.number || ''}`} subtitle={selected ? `المحصّل ${formatMoney(selected.paid, selected.currency)} من أصل ${formatMoney(selected.total, selected.currency)}` : ''} size="lg">
+        {selected && <ReadRecord record={selected} resource="crm:invoices"/>}
         <div className="payment-history">
           {selected?.websiteSource?.id && <FinancialReconciliation invoice={selected} canImport={canRecordPayment} onSaved={load}/>}
           {selected?.installments?.length ? (
@@ -881,6 +882,7 @@ export default function Finance() {
       </Modal>
 
       <Modal open={receiptOpen} onClose={() => setReceiptOpen(false)} title={`سند طالب · ${selectedReceipt?.receiptNumber || ''}`} subtitle="جاهز للطباعة والمشاركة" size="lg">
+        {selectedReceipt && <ReadRecord record={selectedReceipt} resource="crm:payments"/>}
         <ReceiptSheet payment={selectedReceipt} invoice={selected} />
         <div className="form-actions">
           <Button type="button" variant="secondary" onClick={printReceipt}><ReceiptText /> طباعة سند</Button>

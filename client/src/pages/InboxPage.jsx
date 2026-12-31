@@ -346,6 +346,7 @@ export default function InboxPage() {
         method: 'POST',
         body: JSON.stringify(payload)
       });
+      if(operation==='mark_read')window.dispatchEvent(new CustomEvent('shared-read-changed',{detail:{resources:result.readResources}}));
       await load({ silent: true });
       if (selectedId && selectedConversationIds.includes(selectedId)) {
         await loadMessages(selectedId);

@@ -21,6 +21,7 @@ import { Badge, Button, Field, Modal, Spinner, Toast } from '../components/UI.js
 import { useAuth } from '../auth.jsx';
 import { formatArabicTime, tr } from '../i18n.js';
 import { can } from '../permissions.js';
+import {ReadRecord,RecordUnread} from '../components/SharedReadState.jsx';
 
 const stageTone = {
   'Initial Inquiry': 'neutral',
@@ -642,7 +643,7 @@ export default function Consultancy() {
                       <div className="lead-top">
                         <div className="lead-top-main">
                           <GripVertical />
-                          <h3>{lead.name}</h3>
+                          <h3>{lead.name} <RecordUnread record={lead} resource="crm:leads"/></h3>
                         </div>
                         <div className="lead-top-badges">
                           {overdue && <span className="overdue-pill"><CircleAlert size={13} /> متابعة متأخرة</span>}
@@ -890,6 +891,7 @@ export default function Consultancy() {
       </Modal>
 
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title="تعديل بطاقة العميل" subtitle={editingLead ? `تحديث بيانات ${editingLead.name}` : ''} size="lg">
+        {editOpen && editingLead && <ReadRecord record={editingLead} resource="crm:leads"/>}
         <form className="form-grid" onSubmit={updateLead}>
           <Field label="اسم الطالب"><input required value={editForm.name} onChange={event => setEditForm({ ...editForm, name: event.target.value })} /></Field>
           <Field label="رقم الهاتف"><input required value={editForm.phone} onChange={event => setEditForm({ ...editForm, phone: event.target.value })} /></Field>

@@ -651,6 +651,7 @@ export default function HR() {
           </div>
           {selectedEmployee ? (
             <>
+              <ReadRecord record={selectedEmployee} resource="crm:employees"/>
               {!selectedEmployee.websiteSource?.readOnly && (canTerminateEmployee || canDeleteEmployee) && (
                 <div className="employee-detail-actions">
                   {canTerminateEmployee && (
@@ -869,3 +870,4 @@ export default function HR() {
     </>
   );
 }
+import {ReadRecord} from '../components/SharedReadState.jsx';

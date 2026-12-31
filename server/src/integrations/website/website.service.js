@@ -1,6 +1,6 @@
 import mutationSnapshots from './twoWay/safeMutationQueue.cjs';
 const {cloneSnapshot}=mutationSnapshots;
-import {canReadLocal,localStates,localSummary,markLocalRead,localDetail,localUnread} from './localReadState.js';
+import {canReadLocal,localStates,localSummary,markLocalRead,localDetail,localUnread,markLocalMany,markAllLocalRead} from './localReadState.js';
 import { createHmac } from 'node:crypto';
 import {conversationKey,updateConversationWorkspace} from './conversationWorkspace.js';
 import {loadCatalogSnapshot} from './catalogSnapshot.js';
@@ -358,6 +358,16 @@ export function mountWebsiteRoutes(app, { allowModule, allowAction, client, read
     if(req.params.resource.startsWith('crm:'))return res.json(await mutateDb(db=>markLocalRead(db,req.user,req.params.resource,req.params.id,req.body.version)));
     assertId(req.params.id);if(Object.keys(req.body || {}).some(key=>key!=='version'))throw fail('حقول القراءة غير صالحة');
     res.set('Cache-Control','no-store');res.json(await client.request(`/shared-read/${req.params.resource}/${req.params.id}/read`,{method:'POST',body:{version:req.body.version}}));
+  }));
+  app.post('/api/read-state/:resource/read',readableAccess,wrap(async(req,res)=>{
+    if(Object.keys(req.body || {}).some(key=>key!=='items'))throw fail('حقول القراءة غير صالحة');
+    res.set('Cache-Control','no-store');
+    res.json(req.params.resource.startsWith('crm:')?await mutateDb(db=>markLocalMany(db,req.user,req.params.resource,req.body.items)):await client.request(`/shared-read/${req.params.resource}/read`,{method:'POST',body:{items:req.body.items}}));
+  }));
+  app.post('/api/read-state/:resource/read-all',readableAccess,wrap(async(req,res)=>{
+    if(Object.keys(req.body || {}).length)throw fail('حقول القراءة غير صالحة');
+    res.set('Cache-Control','no-store');
+    res.json(req.params.resource.startsWith('crm:')?await mutateDb(db=>markAllLocalRead(db,req.user,req.params.resource)):await client.request(`/shared-read/${req.params.resource}/read-all`,{method:'POST',body:{}}));
   }));
   async function attachReadState(resource,rows){
     if(resource==='employeeStats')return rows;
