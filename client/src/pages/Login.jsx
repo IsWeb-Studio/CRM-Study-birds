@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserCircle2 } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
-import studyBirdsLogo from '../assets/logo.jpeg';
-
-const accounts = [];
+import LoginScene from '../components/login/LoginScene.jsx';
+import studyBirdsMark from '../assets/login/logo-mark.webp';
+import './Login.css';
 
 export default function Login() {
   const { login, loading } = useAuth();
@@ -11,6 +11,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
+  const [rejected, setRejected] = useState(0);
 
   const submit = async event => {
     event.preventDefault();
@@ -18,104 +19,48 @@ export default function Login() {
     try {
       await login(email, password);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'تعذر تسجيل الدخول. حاول مرة أخرى.');
+      setRejected(value => value + 1);
     }
   };
+  const progress = Math.min(email.length / 14, 1) * 0.4 + Math.min(password.length / 8, 1) * 0.6;
 
   return (
-    <div className="login-page login-page-studybirds">
-      <section className="login-form-panel login-form-panel-studybirds">
-        <form className="login-form login-form-studybirds" onSubmit={submit}>
-          <div className="login-form-top">
-            <img className="login-form-logo" src={studyBirdsLogo} alt="Study Birds" />
-            <div className="login-form-brand">
-              <strong>STUDY BIRDS</strong>
-              <span>Your Future. Our Guidance. Worldwide.</span>
+    <main className="crm-login" dir="rtl">
+      <header className="crm-login-header">
+        <a href="https://studybirds.net" className="crm-login-brand" aria-label="Study Birds — الموقع الرئيسي">
+          <img src={studyBirdsMark} alt="" width="48" height="48" />
+          <span><strong dir="ltr">Study Birds CRM</strong><small>مساحة عمل فريق Study Birds</small></span>
+        </a>
+        <a className="crm-login-home" href="https://studybirds.net">الموقع الرئيسي <ArrowLeft size={17} aria-hidden="true" /></a>
+      </header>
+      <LoginScene progress={progress} rejected={rejected}>
+        <p className="glass-eyebrow" dir="ltr">Study Birds CRM</p>
+        <h1>سعداء بعودتك</h1>
+        <p className="glass-hint">سجّل الدخول إلى مساحة عملك وتابع رحلة طلابك من مكان واحد.</p>
+        <form onSubmit={submit} aria-label="تسجيل الدخول" aria-busy={loading}>
+          <div>
+            <label htmlFor="crm-login-email" className="glass-label">البريد الإلكتروني</label>
+            <div className="glass-box">
+              <input id="crm-login-email" className="glass-input" name="email" type="email" autoComplete="username" placeholder=" " value={email} onChange={event => { setEmail(event.target.value); setError(''); }} required />
             </div>
           </div>
-
-          <div className="login-form-copy">
-            <p className="eyebrow">مرحباً بعودتك!</p>
-            <h2>سجل الدخول إلى مساحة العمل</h2>
-            <span>يمكنك استخدام أحد حسابات الأقسام التجريبية التالية.</span>
-          </div>
-
-          {error && <div className="form-error">{error}</div>}
-
-          <label className="login-field">
-            <span>البريد الإلكتروني</span>
-            <div>
-              <Mail />
-              <input type="email" value={email} onChange={event => setEmail(event.target.value)} required />
-            </div>
-          </label>
-
-          <label className="login-field">
-            <span>كلمة المرور</span>
-            <div>
-              <LockKeyhole />
-              <input type={show ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} required />
-              <button type="button" onClick={() => setShow(value => !value)}>
-                {show ? <EyeOff /> : <Eye />}
+          <div>
+            <label htmlFor="crm-login-password" className="glass-label">كلمة المرور</label>
+            <div className="glass-box">
+              <input id="crm-login-password" className="glass-input" name="password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={event => { setPassword(event.target.value); setError(''); }} aria-invalid={error ? true : undefined} aria-describedby={error ? 'crm-login-error' : undefined} required />
+              <button className="glass-eye" type="button" aria-label={show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'} aria-pressed={show} onClick={() => setShow(value => !value)}>
+                {show ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
               </button>
             </div>
-          </label>
-
-          <button className="login-submit login-submit-studybirds" disabled={loading} type="submit">
-            {loading ? 'جارٍ تسجيل الدخول...' : <>تسجيل الدخول <ArrowLeft size={18} /></>}
+            {error && <p id="crm-login-error" className="glass-error" role="alert">{error}</p>}
+          </div>
+          <button className="glass-button" disabled={loading} type="submit">
+            {loading ? 'جارٍ تسجيل الدخول…' : <>تسجيل الدخول <ArrowLeft size={18} aria-hidden="true" /></>}
           </button>
-
-          <div className="demo-accounts demo-accounts-studybirds">
-            <p>دخول تجريبي سريع بكلمة المرور <strong>Demo123!</strong></p>
-            <div>
-              {accounts.map(([mail, role]) => (
-                <button
-                  className="demo-account-card"
-                  type="button"
-                  key={mail}
-                  onClick={() => {
-                    setEmail(mail);
-                    setPassword('Demo123!');
-                  }}
-                >
-                  <i><UserCircle2 size={16} /></i>
-                  <span>{role}</span>
-                  <small>{mail}</small>
-                </button>
-              ))}
-            </div>
-          </div>
         </form>
-      </section>
-
-      <section className="login-brand-panel login-brand-panel-studybirds">
-        <div className="login-brand-glow" />
-        <div className="login-brand-network" />
-        <div className="login-hero-mark">
-          <img className="login-hero-logo" src={studyBirdsLogo} alt="Study Birds" />
-        </div>
-
-        <div className="login-copy login-copy-studybirds">
-          <div className="login-copy-chip"><Sparkles size={14} /> نظام Study Birds CRM</div>
-          <h1>حول كل استفسار طلابي إلى رحلة تعليمية دولية واضحة ومنظمة.</h1>
-          <p>نظام موحد لإدارة الاستقبال والاستشارات والقبول والمتابعة بهوية بصرية أقرب لعلامة Study Birds.</p>
-        </div>
-
-        <div className="login-birds-strip">
-          <div className="login-mini-card">
-            <strong>الاستقبال</strong>
-            <span>تسجيل أسرع وتوزيع أوضح</span>
-          </div>
-          <div className="login-mini-card">
-            <strong>الاستشارات</strong>
-            <span>متابعة منظمة لكل عميل</span>
-          </div>
-          <div className="login-mini-card">
-            <strong>القبول</strong>
-            <span>مستندات وحالات في مكان واحد</span>
-          </div>
-        </div>
-      </section>
-    </div>
+        <p className="glass-support">إذا كنت تحتاج مساعدة في الدخول، تواصل مع مسؤول النظام.</p>
+      </LoginScene>
+    </main>
   );
 }

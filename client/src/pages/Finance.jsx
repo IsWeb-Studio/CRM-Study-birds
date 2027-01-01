@@ -118,7 +118,7 @@ function renderReceiptPrintMarkup(payment, invoice) {
       <div class="receipt-sheet">
         <div class="receipt-head">
           <div>
-            <span>EduGlobal CRM</span>
+            <span>Study Birds CRM</span>
             <h3>سند طالب رسمي</h3>
             <p>${escapeHtml(payment.receiptNumber)}</p>
           </div>
@@ -221,7 +221,7 @@ function ReceiptSheet({ payment, invoice }) {
     <div className="receipt-sheet">
       <div className="receipt-head">
         <div>
-          <span>EduGlobal CRM</span>
+          <span>Study Birds CRM</span>
           <h3>سند طالب رسمي</h3>
           <p>{payment.receiptNumber}</p>
         </div>

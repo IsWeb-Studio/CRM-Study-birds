@@ -129,7 +129,7 @@ export default function ReportsPage() {
     reportWindow.document.write(`
       <html lang="ar" dir="rtl">
         <head>
-          <title>تقرير EduGlobal</title>
+          <title>تقرير Study Birds CRM</title>
           <style>
             body { font-family: Arial, sans-serif; padding: 32px; color: #111827; }
             h1, h2 { margin: 0 0 12px; }
@@ -141,7 +141,7 @@ export default function ReportsPage() {
           </style>
         </head>
         <body>
-          <h1>تقرير EduGlobal CRM</h1>
+          <h1>تقرير Study Birds CRM</h1>
           <p>الفترة من ${from} إلى ${to}</p>
           <div class="summary">
             <div class="box"><strong>العملاء المحتملون:</strong> ${filteredLeads.length}</div>

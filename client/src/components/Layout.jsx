@@ -379,7 +379,7 @@ export default function Layout() {
         <div className="brand">
           <img className="brand-logo" src={studyBirdsLogo} alt="Study Birds" />
           <div className="brand-copy">
-            <strong>STUDY BIRDS CRM</strong>
+            <strong>Study Birds CRM</strong>
             <span>Your Future. Our Guidance. Worldwide.</span>
           </div>
           <button className="mobile-close" onClick={() => setMobileOpen(false)} type="button">
