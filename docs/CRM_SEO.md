@@ -1,6 +1,6 @@
 # CRM search indexing
 
-Canonical public page: `https://studybirdscrm.com/login`.
+Canonical public page: `https://www.studybirdscrm.com/login`.
 The login page is public; dashboard content still requires existing authentication.
 
 `npm --prefix client run build` now builds the SPA and renders the real login
@@ -27,15 +27,17 @@ structured data, static content, asset existence and the existing login behavior
 
 ## Google Search Console
 
-The owner confirmed this domain is not yet added to Search Console.
-No Google ownership verification or indexing request has been performed.
+The owner supplied the HTML verification file. It is published at
+`/googlef43a0dba5d5445f1.html` with its exact Google-provided contents.
+Google's ownership confirmation and indexing request still require completion
+in the owner's Search Console account.
 
 1. Open https://search.google.com/search-console/ and add the URL-prefix property
-   `https://studybirdscrm.com/` using the owner's Google account.
+   `https://www.studybirdscrm.com/` using the owner's Google account.
 2. Confirm ownership with Google's HTML tag (add its exact public verification
    token to `client/index.html` and redeploy), or use DNS verification if preferred.
-3. Submit `https://studybirdscrm.com/sitemap.xml` under Sitemaps.
-4. Inspect `https://studybirdscrm.com/login`, run a live test, then request indexing.
+3. Submit `https://www.studybirdscrm.com/sitemap.xml` under Sitemaps.
+4. Inspect `https://www.studybirdscrm.com/login`, run a live test, then request indexing.
 
 Indexing and timing are Google's decisions; a sitemap or technical compliance
 does not guarantee search inclusion.

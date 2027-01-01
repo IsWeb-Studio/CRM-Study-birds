@@ -19,6 +19,7 @@ const websiteClient = createWebsiteClient();
 import express from 'express';
 import { mountStudentTeam } from './integrations/website/studentTeam.js';
 import cors from 'cors';
+import { corsOriginPolicy } from './corsPolicy.js';
 import morgan from 'morgan';
 import multer from 'multer';
 import XLSX from 'xlsx';
@@ -88,7 +89,7 @@ const execFileAsync = promisify(execFile);
 
 fs.mkdirSync(uploadsDir, { recursive: true });
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || true, credentials: true }));
+app.use(cors({ origin: corsOriginPolicy(process.env.CLIENT_ORIGINS || process.env.CLIENT_ORIGIN), credentials: true }));
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan('dev'));
 const readiness=installReadiness(app,{buildCommit:process.env.RENDER_GIT_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || null});

@@ -1,5 +1,5 @@
 export const SITE_NAME = 'Study Birds CRM';
-export const SITE_ORIGIN = 'https://studybirdscrm.com';
+export const SITE_ORIGIN = 'https://www.studybirdscrm.com';
 export const LOGIN_URL = `${SITE_ORIGIN}/login`;
 export const LOGIN_TITLE = `${SITE_NAME} | تسجيل الدخول وإدارة الطلاب`;
 export const LOGIN_DESCRIPTION = 'سجّل الدخول إلى Study Birds CRM، نظام ستادي بيردز لإدارة الطلاب والاستشارات والقبول الجامعي ومتابعة طلبات الدراسة بالخارج في مساحة عمل واحدة.';

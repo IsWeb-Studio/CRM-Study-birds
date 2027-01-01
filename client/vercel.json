@@ -2,7 +2,12 @@
   "version": 2,
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "headers": [
+    { "source": "/api/:path*", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] }
+  ],
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://crm-study-birds.onrender.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://crm-study-birds.onrender.com/uploads/:path*" },
     {
       "source": "/login",
       "destination": "/login/index.html"

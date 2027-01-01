@@ -59,7 +59,7 @@ it('indexes only the public login and restores noindex when leaving for the priv
   expect(document.title).toContain('Study Birds CRM');
   expect(document.head.querySelector('meta[name="robots"]').content).toBe('index, follow, max-image-preview:large');
   expect(document.head.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
-  expect(document.head.querySelector('link[rel="canonical"]').href).toBe('https://studybirdscrm.com/login');
+  expect(document.head.querySelector('link[rel="canonical"]').href).toBe('https://www.studybirdscrm.com/login');
   expect(JSON.parse(document.getElementById('crm-login-schema').textContent)['@graph']).toHaveLength(3);
   await act(async () => root.render(null));
   expect(document.head.querySelector('meta[name="robots"]').content).toBe('noindex, follow');
