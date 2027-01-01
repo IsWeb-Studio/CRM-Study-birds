@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import LoginScene from '../components/login/LoginScene.jsx';
+import LoginSeo from '../seo/LoginSeo.jsx';
 import studyBirdsMark from '../assets/login/logo-mark.webp';
 import './Login.css';
 
@@ -27,6 +28,7 @@ export default function Login() {
 
   return (
     <main className="crm-login" dir="rtl">
+      <LoginSeo />
       <header className="crm-login-header">
         <a href="https://studybirds.net" className="crm-login-brand" aria-label="Study Birds — الموقع الرئيسي">
           <img src={studyBirdsMark} alt="" width="48" height="48" />
@@ -37,7 +39,7 @@ export default function Login() {
       <LoginScene progress={progress} rejected={rejected}>
         <p className="glass-eyebrow" dir="ltr">Study Birds CRM</p>
         <h1>سعداء بعودتك</h1>
-        <p className="glass-hint">سجّل الدخول إلى مساحة عملك وتابع رحلة طلابك من مكان واحد.</p>
+        <p className="glass-hint">سجّل الدخول إلى Study Birds CRM لإدارة الطلاب والاستشارات والقبول الجامعي ومتابعة الطلبات من مكان واحد.</p>
         <form onSubmit={submit} aria-label="تسجيل الدخول" aria-busy={loading}>
           <div>
             <label htmlFor="crm-login-email" className="glass-label">البريد الإلكتروني</label>

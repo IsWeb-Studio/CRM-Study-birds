@@ -54,3 +54,16 @@ it('disables submission while CRM authentication is pending', async () => {
   expect(host.querySelector('form').getAttribute('aria-busy')).toBe('true');
 });
 
+it('indexes only the public login and restores noindex when leaving for the private app', async () => {
+  await render();
+  expect(document.title).toContain('Study Birds CRM');
+  expect(document.head.querySelector('meta[name="robots"]').content).toBe('index, follow, max-image-preview:large');
+  expect(document.head.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
+  expect(document.head.querySelector('link[rel="canonical"]').href).toBe('https://studybirdscrm.com/login');
+  expect(JSON.parse(document.getElementById('crm-login-schema').textContent)['@graph']).toHaveLength(3);
+  await act(async () => root.render(null));
+  expect(document.head.querySelector('meta[name="robots"]').content).toBe('noindex, follow');
+  expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
+  expect(document.getElementById('crm-login-schema')).toBeNull();
+});
+
