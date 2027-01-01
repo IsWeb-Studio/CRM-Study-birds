@@ -117,9 +117,9 @@ export default function CatalogListingPage({
   const preparedFilters = useMemo(
     () => filterDefinitions.map(definition => ({
       ...definition,
-      options: uniqueOptions(definition.getOptions ? definition.getOptions(catalog, rows) : rows.map(row => definition.getValue(row)))
+      options: uniqueOptions(definition.getOptions ? definition.getOptions(catalog, rows) : rows.filter(row=>(definition.dependsOn || []).every(key=>!filters[key] || String(filterDefinitions.find(item=>item.key === key)?.getValue(row) || '').trim() === filters[key])).map(row => definition.getValue(row)))
     })),
-    [catalog, filterDefinitions, rows]
+    [catalog, filterDefinitions, rows, filters]
   );
 
   const filteredRows = useMemo(
@@ -161,7 +161,7 @@ export default function CatalogListingPage({
               label={definition.label}
               value={filters[definition.key] || ''}
               options={definition.options}
-              onChange={value => setFilters(current => ({ ...current, [definition.key]: value }))}
+              onChange={value => setFilters(current => ({ ...current, [definition.key]: value, ...Object.fromEntries(filterDefinitions.filter(item=>item.dependsOn?.includes(definition.key)).map(item=>[item.key,''])) }))}
             />
           ))}
         </div>

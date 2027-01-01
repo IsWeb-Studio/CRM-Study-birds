@@ -52,7 +52,7 @@ export const websiteResources = {
   employeeStats: { label: 'إحصاءات موظفي الموقع', path: '/admin/employee-stats' },
   websiteUsers: { label: 'حسابات الموقع', path: '/admin/users', actions: { update: { method: 'PATCH', fields: ['name', 'email', 'isActive'] } } },
   marketingAssets: { label: 'مواد تسويق الوكلاء', path: '/admin/marketing-assets', deletable:true, uploadCreate:true, actions: { update: { method: 'PUT', fields: ['title', 'description', 'type', 'published'] } } },
-  studyFields: { label: 'مجالات الدراسة', path: '/admin/study-fields', editFields: ['name', 'description', 'image', 'featured', 'sortOrder'] },
+  studyFields: { label: 'مجالات الدراسة', path: '/admin/study-fields', editFields: ['categoryKey', 'name', 'description', 'image', 'featured', 'sortOrder'] },
   testimonials: { label: 'آراء الطلاب', path: '/admin/testimonials', editFields: ['studentName', 'destination', 'quote', 'avatar', 'rating', 'featured'] },
   recognitions: { label: 'الاعتمادات', path: '/admin/recognitions', editFields: ['title', 'image', 'link', 'detailTitle', 'detailBody', 'detailImage', 'featured', 'sortOrder'] },
   exhibitions: { label: 'المقالات والمعارض', path: '/admin/exhibitions', editFields: ['title','summary','image','body','articleTitle','articleHeadings','articleBodies','articleTitleColor','articleHeadingColor','articleBodyColor','titleColor','ctaText','ctaUrl','youtubeUrl','country','featured','published','customSlug','category','authorName','publishedAt','seoTitle','metaDescription','focusKeyword','seoKeywords','canonicalUrl','ogTitle','ogDescription','ogImage','twitterTitle','twitterDescription','twitterImage','imageAltText','robotsIndex','robotsFollow'] },
@@ -176,7 +176,7 @@ export function createWebsiteClient({ config = () => websiteConfig(), fetchImpl 
           const u = typeof row.university === 'object' ? row.university : universityIndex.get(row.university);
           // The selection label includes variants; id always remains the website id.
           const department = [row.title, row.degreeLevel, row.language].filter(Boolean).join(' — ');
-          return { id: row._id, source: 'study-birds', title: row.title, universityId: u?._id, university: u?.name || '', country: name(u?.country?.name), city: u?.city || '', department, program: department, degree: row.degreeLevel || '', language: row.language || '', fees: row.tuition ?? '', discount_fees: row.partnerTuition ?? '', currency: 'USD' };
+          return { id: row._id, source: 'study-birds', title: row.title, fieldOfStudy:row.fieldOfStudy || '', fieldsOfStudy:row.fieldsOfStudy || [], mainCategoryKey:row.mainCategoryKey || '', mainCategoryName:row.mainCategoryName || '', universityId: u?._id, university: u?.name || '', country: name(u?.country?.name), city: u?.city || '', department, program: department, degree: row.degreeLevel || '', language: row.language || '', fees: row.tuition ?? '', discount_fees: row.partnerTuition ?? '', currency: 'USD' };
         }), scholarships: scholarships.rows.map(row=>({...row,id:row._id,name:row.title,program_scope:row.title,price:row.funding,websiteSource:{resource:'scholarshipCatalog',id:row._id,record:row}})), source: 'study-birds', fetchedAt: new Date().toISOString(),
       };
       cachedCatalog = mapped;
@@ -391,6 +391,7 @@ export function mountWebsiteRoutes(app, { allowModule, allowAction, client, read
     const catalog = await client.catalog(true);
     res.json({ connected: true, role: user.user?.role || user.role, countries: catalog.countries.length, universities: catalog.universities.length, programs: catalog.programs.length, checkedAt: catalog.fetchedAt });
   }));
+  app.get('/api/integrations/website/program-filter-options', metadataAccess, wrap(async (_req,res)=>res.json(await client.request('/programs/filter-options'))));
   app.get('/api/integrations/website/catalog', metadataAccess, wrap(async (_req, res) => res.json(await loadCatalogSnapshot(client,readDb,mutateDb,_req.user.companyId))));
   app.get('/api/integrations/website/students/:id/:kind', sectionAccess('students'), wrap(async (req, res) => res.json(await client.studentService(req.params.id, req.params.kind))));
   app.get('/api/integrations/website/referral-students', sectionAccess('referralPolicies'), wrap(async(req,res)=>res.json(await client.request('/admin/student-financials/referral-students'))));

@@ -5,7 +5,9 @@ import {createWebsiteClient, mountWebsiteRoutes} from './website.service.js';
 
 test('catalog lists keep offer identity/prices/version, while full detail remains available', async () => {
   const full={_id:'a'.repeat(24),__v:9,title:'Medicine',currency:'EUR',tuition:5000,partnerTuition:4500,language:'English',degreeLevel:'Bachelor',summary:'Long description',requirements:{keep:true},university:{_id:'u1',name:'University',city:'City',description:'Long university description',country:{_id:'c1',name:'Country',heroImage:'Large media'}}};
+  Object.assign(full,{mainCategoryKey:'health',mainCategoryName:'الطب والعلوم الصحية',fieldOfStudy:'الطب'});
   const list=catalogListRow('/programs',full);
+  assert.equal(list.mainCategoryKey,'health');assert.equal(list.fieldOfStudy,'الطب');
   assert.equal(list.summary,undefined);assert.equal(list.university.country.heroImage,undefined);
   for(const key of ['_id','__v','title','currency','tuition','partnerTuition','language','degreeLevel'])assert.equal(list[key],full[key]);
   assert.equal(list.university.country.name,'Country');assert.equal(full.summary,'Long description');

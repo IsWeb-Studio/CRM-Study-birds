@@ -11,7 +11,7 @@ function university(row) {
 export function catalogListRow(path, row) {
   if (path === '/universities') return university(row);
   if (path !== '/programs') return row;
-  const result = pick(row, [...identifiers, 'title', 'titleEn', 'slug', 'degreeLevel', 'fieldOfStudy', 'fieldsOfStudy', 'language', 'duration', 'tuition', 'partnerTuition', 'currency', 'availability', 'applicationDeadline', 'intake', 'popularity', 'featured']);
+  const result = pick(row, [...identifiers, 'title', 'titleEn', 'slug', 'degreeLevel', 'fieldOfStudy', 'fieldsOfStudy', 'mainCategoryKey', 'mainCategoryName', 'language', 'duration', 'tuition', 'partnerTuition', 'currency', 'availability', 'applicationDeadline', 'intake', 'popularity', 'featured']);
   result.university = university(row.university);
   return result;
 }
