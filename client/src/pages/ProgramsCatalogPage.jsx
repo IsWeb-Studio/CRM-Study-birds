@@ -29,8 +29,7 @@ export default function ProgramsCatalogPage() {
       rowsSelector={catalog => catalog.programs || []}
       columns={[
         { key: 'university', label: 'الجامعة' },
-        { key: 'mainCategoryName', label: 'المجال الرئيسي' },
-        { key: 'fieldOfStudy', label: 'التخصص' },
+        { key: 'fieldOfStudy', label: 'المجال الدراسي' },
         { key: 'department', label: 'البرنامج' },
         { key: 'degree', label: 'الدرجة' },
         { key: 'language', label: 'اللغة' },
@@ -54,9 +53,8 @@ export default function ProgramsCatalogPage() {
       searchPlaceholder="ابحث باسم البرنامج أو الجامعة أو الدرجة أو اللغة أو السعر..."
       emptyText="لا توجد برامج مطابقة للفلاتر أو البحث الحالي."
       filterDefinitions={[
-        { key: 'mainCategoryName', label: 'المجال الرئيسي', getValue: row => row.mainCategoryName },
-        { key: 'fieldOfStudy', label: 'التخصص', dependsOn:['mainCategoryName'], getValue: row => row.fieldOfStudy },
-        { key: 'title', label: 'البرامج', dependsOn:['mainCategoryName','fieldOfStudy','university','degree','language'], getValue: row => row.title || row.major || row.department },
+        { key: 'fieldOfStudy', label: 'المجال الدراسي', getValue: row => row.fieldOfStudy },
+        { key: 'title', label: 'البرامج', dependsOn:['fieldOfStudy','university','degree','language'], getValue: row => row.title || row.major || row.department },
         { key: 'university', label: 'الجامعة', getValue: row => row.university },
         { key: 'city', label: 'المدينة', getValue: row => row.city },
         { key: 'degree', label: 'الدرجة', getValue: row => row.degree },

@@ -73,3 +73,29 @@ it('downloads the selected offer and closes the export dialog on success',async(
  expect(container.querySelector('.modal')).toBeNull();
  expect(JSON.parse(mocks.download.mock.calls[0][1].body).items.map(row=>row.id)).toEqual(['only']);
 });
+it('uses original website fields and program choices, keeping selected offers across field changes in PDF',async()=>{
+ await mount([
+  {...makeRow('civil-a','Civil Engineering','University A'),fieldOfStudy:'الهندسة المدنية',fees:100},
+  {...makeRow('civil-b','Civil Engineering','University B'),fieldOfStudy:'الهندسة المدنية',fees:200},
+  {...makeRow('psy','Psychology'),fieldOfStudy:'علم النفس'},
+ ]);
+ const choose=async(label,value)=>{
+  const trigger=[...container.querySelectorAll('button[aria-labelledby]')].find(node=>document.getElementById(node.getAttribute('aria-labelledby'))?.textContent===label);
+  await click(trigger);
+  const choice=[...container.querySelectorAll('.multi-select-option')].find(node=>node.textContent===value).querySelector('input');
+  await click(choice);
+ };
+ expect(container.textContent).not.toContain('المجال الرئيسي');
+ await choose('المجال الدراسي','الهندسة المدنية');
+ expect(container.querySelectorAll('.university-card')).toHaveLength(2);
+ await choose('البرامج','Civil Engineering');
+ await click(button('تحديد النتائج المطابقة'));
+ await choose('المجال الدراسي','علم النفس');
+ expect(container.querySelectorAll('.university-card')).toHaveLength(1);
+ await click(button('إضافة إلى عرض الطالب'));await click(button('تصدير عرض أسعار PDF'));
+ const student=[...container.querySelectorAll('.modal label')].find(n=>n.textContent.includes('اسم الطالب')).querySelector('input');await input(student,'Student');
+ URL.createObjectURL=vi.fn(()=> 'blob:fields');URL.revokeObjectURL=vi.fn();vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ mocks.download.mockResolvedValue(new Blob(['%PDF-fixture'],{type:'application/pdf'}));await click(button('تنزيل ملف PDF'));
+ const items=JSON.parse(mocks.download.mock.calls[0][1].body).items;
+ expect(items.map(row=>row.id).sort()).toEqual(['civil-a','civil-b','psy']);expect(items.find(row=>row.id==='civil-a')).toMatchObject({fieldOfStudy:'الهندسة المدنية',tuitionFee:100});expect(items.find(row=>row.id==='civil-b')).toMatchObject({fieldOfStudy:'الهندسة المدنية',tuitionFee:200});expect(items.find(row=>row.id==='psy').fieldOfStudy).toBe('علم النفس');
+});

@@ -14,6 +14,7 @@ const defaultFilters = {
   maxPrice: '',
   university: '',
   degree: '',
+  fieldOfStudy: '',
   major: '',
   languages: []
 };
@@ -50,7 +51,8 @@ function normalizePrograms(catalog) {
     country: item.country || '',
     city: item.city || '',
     degree: item.degree || '',
-    major: item.major || item.title || item.department || item.program || '',
+    major: item.title || item.major || item.department || item.program || '',
+    fieldOfStudy: item.fieldOfStudy || '',
     language: item.language || '',
     availability: item.availability || 'Available',
     tuitionFee: parseAmount(item.fees),
@@ -108,27 +110,37 @@ export default function UniversitiesPage() {
     () => unique([...(catalog.availableUniversities || []), ...rows.map(row => row.university)]),
     [catalog.availableUniversities, rows]
   );
-  const majors = useMemo(
-    () => unique([...(catalog.availablePrograms || []), ...rows.map(row => row.major)]),
-    [catalog.availablePrograms, rows]
-  );
+  const hierarchyRows = useMemo(()=>rows.filter(row=>
+    (!filters.country || row.country===filters.country) &&
+    (!filters.university || row.university===filters.university) &&
+    (!filters.degree || row.degree===filters.degree)
+  ),[rows,filters.country,filters.university,filters.degree]);
+  const specialties = useMemo(()=>unique(hierarchyRows.map(row=>row.fieldOfStudy)),[hierarchyRows]);
+  const majors = useMemo(()=>unique(hierarchyRows.filter(row=>!filters.fieldOfStudy || row.fieldOfStudy===filters.fieldOfStudy).map(row=>row.major)),[hierarchyRows,filters.fieldOfStudy]);
+  const updateFilter = (key,value)=>setFilters(current=>({
+    ...current,[key]:value,
+    ...(['country','university','degree','mainCategoryName'].includes(key)?{fieldOfStudy:'',major:''}:{}),
+    ...(key==='fieldOfStudy'?{major:''}:{}),
+    ...(key==='country'?{cities:[],university:''}:{}),
+  }));
   const languages = useMemo(() => unique(rows.map(row => row.language)), [rows]);
 
   const filtered = useMemo(
     () =>
       rows.filter(row => {
-        const matchesSearch = [row.university, row.major, row.city, row.country, row.degree, row.language]
+        const matchesSearch = [row.university, row.fieldOfStudy, row.major, row.city, row.country, row.degree, row.language]
           .some(value => String(value || '').toLowerCase().includes(search.toLowerCase()));
         const matchesCountry = !filters.country || row.country === filters.country;
         const matchesCity = !filters.cities.length || filters.cities.includes(row.city);
         const matchesAvailability = !filters.availability || row.availability === filters.availability;
         const matchesUniversity = !filters.university || row.university === filters.university;
         const matchesDegree = !filters.degree || row.degree === filters.degree;
+        const matchesSpecialty = !filters.fieldOfStudy || row.fieldOfStudy === filters.fieldOfStudy;
         const matchesMajor = !filters.major || row.major === filters.major;
         const matchesLanguages = !filters.languages.length || filters.languages.includes(row.language);
         const matchesMinPrice = !filters.minPrice || row.cashFee >= Number(filters.minPrice);
         const matchesMaxPrice = !filters.maxPrice || row.cashFee <= Number(filters.maxPrice);
-        return matchesSearch && matchesCountry && matchesCity && matchesAvailability && matchesUniversity && matchesDegree && matchesMajor && matchesLanguages && matchesMinPrice && matchesMaxPrice;
+        return matchesSearch && matchesCountry && matchesCity && matchesAvailability && matchesUniversity && matchesDegree && matchesSpecialty && matchesMajor && matchesLanguages && matchesMinPrice && matchesMaxPrice;
       }),
     [filters, rows, search]
   );
@@ -188,7 +200,7 @@ export default function UniversitiesPage() {
     <>
       <Card className="catalog-workbench">
         <div className="catalog-workbench-head">
-          <div><p className="eyebrow">دليل الجامعات وعروض الأسعار</p><h2>اختار التخصص، قارن الأسعار، وجهّز عرض الطالب</h2>
+          <div><p className="eyebrow">دليل الجامعات وعروض الأسعار</p><h2>اختار المجال الدراسي، قارن البرامج، وجهّز عرض الطالب</h2>
             <p>قائمة واحدة للجامعات والبرامج. حدد العروض المناسبة لتضمينها في ملف الطالب.</p></div>
           <Button type="button" onClick={() => setQuoteOpen(true)} disabled={!selected.length}><FileDown size={18} /> تصدير عرض أسعار PDF ({selected.length})</Button>
         </div>
@@ -196,29 +208,25 @@ export default function UniversitiesPage() {
         <label className="catalog-search"><Search size={18}/><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="ابحث بالتخصص أو الجامعة أو المدينة..." /></label>
         <div className="catalog-filters-grid">
           <Field label="الدولة">
-            <select className="catalog-filter-select" value={filters.country} onChange={event => setFilters({ ...filters, country: event.target.value, cities: [] })}>
+            <select className="catalog-filter-select" value={filters.country} onChange={event => updateFilter('country',event.target.value)}>
               <option value="">الكل</option>
               {countries.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
           </Field>
           <Field label="الجامعة">
-            <select className="catalog-filter-select" value={filters.university} onChange={event => setFilters({ ...filters, university: event.target.value })}>
+            <select className="catalog-filter-select" value={filters.university} onChange={event => updateFilter('university',event.target.value)}>
               <option value="">الكل</option>
               {universities.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
           </Field>
           <Field label="الدرجة">
-            <input list="degree-options" value={filters.degree} onChange={event => setFilters({ ...filters, degree: event.target.value })} />
+            <input list="degree-options" value={filters.degree} onChange={event => updateFilter('degree',event.target.value)} />
             <datalist id="degree-options">
               {unique(rows.map(row => row.degree)).map(option => <option key={option} value={option} />)}
             </datalist>
           </Field>
-          <Field label="التخصص">
-            <input list="major-options" value={filters.major} onChange={event => setFilters({ ...filters, major: event.target.value })} />
-            <datalist id="major-options">
-              {majors.map(option => <option key={option} value={option} />)}
-            </datalist>
-          </Field>
+          <CatalogMultiFilter label="المجال الدراسي" multiple={false} options={specialties} value={filters.fieldOfStudy?[filters.fieldOfStudy]:[]} onChange={values=>updateFilter('fieldOfStudy',values[0] || '')}/>
+          <CatalogMultiFilter label="البرامج" multiple={false} options={majors} value={filters.major?[filters.major]:[]} onChange={values=>updateFilter('major',values[0] || '')}/>
         </div>
         <details className="catalog-advanced"><summary>فلاتر إضافية: السعر، اللغة، المدينة والإتاحة</summary><div className="catalog-filters-grid">
           <Field label="أقل سعر">
@@ -260,7 +268,8 @@ export default function UniversitiesPage() {
             </div>
 
             <div className="university-card-meta">
-              <span>{row.major || '—'}</span>
+              <span>المجال الدراسي: {row.fieldOfStudy || 'غير محدد'}</span>
+              <span>البرنامج: {row.major || '—'}</span>
               <span>{row.language || '—'}</span>
               <span>{row.degree || '—'}</span>
               {row.campus ? <span>{row.campus}</span> : null}
@@ -283,6 +292,11 @@ export default function UniversitiesPage() {
 
       <div className="catalog-pagination" aria-label="صفحات النتائج"><Button variant="secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>السابق</Button><span>صفحة {currentPage} من {pageCount}</span><Button variant="secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>التالي</Button></div>
       <Modal open={quoteOpen} onClose={() => !generatingPdf && setQuoteOpen(false)} title="تصدير عرض أسعار للطالب" subtitle={`سيشمل الملف ${selected.length} برنامجًا محددًا، بما فيها اختياراتك من فلاتر أخرى.`}>
+        <div className="catalog-summary-strip" aria-label="تصنيف اختيارات ملف الطالب">
+          <span><strong>{unique(selected.map(row=>row.fieldOfStudy)).length}</strong> مجال دراسي</span>
+          <span><strong>{selected.length}</strong> عرض جامعي</span>
+        </div>
+        <p>يتضمن الملف المجال الدراسي والبرنامج لكل عرض، مع الجامعة والرسوم.</p>
         <div className="form-grid">
           <Field label="اسم الطالب"><input required value={quoteForm.studentName} onChange={event => setQuoteForm(current => ({...current, studentName: event.target.value}))} /></Field>
           <Field label="رقم الهاتف"><input value={quoteForm.studentPhone} onChange={event => setQuoteForm(current => ({...current, studentPhone: event.target.value}))} /></Field>

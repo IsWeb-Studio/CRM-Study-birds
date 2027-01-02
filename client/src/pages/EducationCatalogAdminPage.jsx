@@ -1,3 +1,4 @@
+import {Link} from "react-router-dom";
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, Plus, Save, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
@@ -76,6 +77,7 @@ function buildCountryRows(catalog) {
 export default function EducationCatalogAdminPage() {
   const { user } = useAuth();
   const canManageSettings = can(user, 'manageSettings');
+  const [canonicalCatalog,setCanonicalCatalog]=useState(false);
   const [loading, setLoading] = useState(true);
   const [catalogSaving, setCatalogSaving] = useState(false);
   const [catalogImporting, setCatalogImporting] = useState(false);
@@ -107,6 +109,7 @@ export default function EducationCatalogAdminPage() {
   const load = () =>
     api('/api/education-catalog?source=crm')
       .then(catalog => {
+        setCanonicalCatalog(catalog.source === 'study-birds');
         setCatalogLinks(catalog.catalogLinks || {});
         setCatalogForm({
           countries: buildCountryRows(catalog),
@@ -380,6 +383,8 @@ export default function EducationCatalogAdminPage() {
   };
 
   if (loading) return <div className="loading-page"><Spinner />جارٍ تحميل الدليل الدراسي...</div>;
+  if(canonicalCatalog)return <Card><div className="section-head"><div><h2>إدارة دليل الموقع</h2><p>الموقع والـCRM يستخدمان نفس الجامعات والمجالات والبرامج. التعديل يتم على السجل الأصلي مباشرة.</p></div></div><div className="table-actions">{[['countries','الدول'],['universities','الجامعات'],['studyFields','المجالات الدراسية'],['programs','البرامج'],['scholarshipCatalog','المنح']].map(([resource,title])=><Link className="btn btn-secondary" key={resource} to={`/catalog-management?resource=${resource}`}>{title}</Link>)}</div></Card>;
+
 
   return (
     <>

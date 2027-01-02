@@ -52,7 +52,7 @@ export const websiteResources = {
   employeeStats: { label: 'إحصاءات موظفي الموقع', path: '/admin/employee-stats' },
   websiteUsers: { label: 'حسابات الموقع', path: '/admin/users', actions: { update: { method: 'PATCH', fields: ['name', 'email', 'isActive'] } } },
   marketingAssets: { label: 'مواد تسويق الوكلاء', path: '/admin/marketing-assets', deletable:true, uploadCreate:true, actions: { update: { method: 'PUT', fields: ['title', 'description', 'type', 'published'] } } },
-  studyFields: { label: 'مجالات الدراسة', path: '/admin/study-fields', editFields: ['categoryKey', 'name', 'description', 'image', 'featured', 'sortOrder'] },
+  studyFields: { label: 'مجالات الدراسة', path: '/admin/study-fields', editFields: ['name', 'description', 'image', 'featured', 'sortOrder'] },
   testimonials: { label: 'آراء الطلاب', path: '/admin/testimonials', editFields: ['studentName', 'destination', 'quote', 'avatar', 'rating', 'featured'] },
   recognitions: { label: 'الاعتمادات', path: '/admin/recognitions', editFields: ['title', 'image', 'link', 'detailTitle', 'detailBody', 'detailImage', 'featured', 'sortOrder'] },
   exhibitions: { label: 'المقالات والمعارض', path: '/admin/exhibitions', editFields: ['title','summary','image','body','articleTitle','articleHeadings','articleBodies','articleTitleColor','articleHeadingColor','articleBodyColor','titleColor','ctaText','ctaUrl','youtubeUrl','country','featured','published','customSlug','category','authorName','publishedAt','seoTitle','metaDescription','focusKeyword','seoKeywords','canonicalUrl','ogTitle','ogDescription','ogImage','twitterTitle','twitterDescription','twitterImage','imageAltText','robotsIndex','robotsFollow'] },

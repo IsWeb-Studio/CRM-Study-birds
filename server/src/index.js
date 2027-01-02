@@ -1,5 +1,7 @@
 import {createMetaWebhookRuntime} from './integrations/meta/metaWebhookRuntime.js';
 import {processMetaWebhookRecord} from './integrations/meta/metaWebhookProcessor.js';
+import {runCatalogMaintenance} from './catalogMaintenance.js';
+import {quoteStudyDetails,quoteStudyDetailsHtml} from './quoteStudyFields.js';
 import {installReadiness} from './startupReadiness.js';
 import {restoreLegacyDefaultCompany} from './legacyCompany.js';
 import {localRevision,markLocalRead,localSummary} from './integrations/website/localReadState.js';
@@ -774,6 +776,7 @@ function buildUniversityQuoteHtml({ companyName, preparedBy, student, items, log
           <div class="university-sub">${escapeHtml(location)}</div>
         </td>
         <td class="info-cell">
+          ${quoteStudyDetailsHtml(item,escapeHtml)}
           <div class="info-line"><strong>Degree:</strong> <span>${escapeHtml(item.degree || '-')}</span></div>
           <div class="info-line"><strong>Language:</strong> <span>${escapeHtml(item.language || '-')}</span></div>
           <div class="info-line"><strong>Deposit Fee:</strong> <span>${escapeHtml(safePdfMoney(item.depositAmount, item.currency))}</span></div>
@@ -1305,6 +1308,7 @@ function generateUniversityQuotePdf({ companyName, preparedBy, student, items })
 
   items.forEach((item, index) => {
     const infoLines = [
+      ...quoteStudyDetails(item),
       ['Degree', item.degree],
       ['Language', item.language],
       ['Deposit Fee', safePdfMoney(item.depositAmount, item.currency)],
@@ -4063,8 +4067,9 @@ app.get('/api/settings', async (_req, res) => {
 app.get('/api/education-catalog', allowAnyModule('universities', 'programs', 'scholarships', 'catalogManagement'), async (req, res) => {
   const db = await readDb();
   const websiteEnabled = process.env.STUDY_BIRDS_ENABLED === 'true';
-  const useWebsiteCatalog = websiteEnabled && req.query.source !== 'crm';
-  const catalog = useWebsiteCatalog ? await loadCatalogSnapshot(websiteClient,readDb,mutateDb,req.user.companyId) : {...sanitizeEducationCatalog(db.educationCatalog || {}),...(db.websiteCatalogSnapshots?.[req.user.companyId]?.catalog || {universities:[],programs:[],scholarships:[]})};
+  const useWebsiteCatalog = websiteEnabled;
+  const stored = db.websiteCatalogSnapshots?.[req.user.companyId]?.catalog;
+  const catalog = useWebsiteCatalog ? req.query.source === 'crm' && stored ? stored : await loadCatalogSnapshot(websiteClient,readDb,mutateDb,req.user.companyId) : sanitizeEducationCatalog(db.educationCatalog || {});
   const catalogLinks = buildEducationCatalogLinks(catalog);
   const effectiveCountries = getEffectiveCatalogCountries(catalog, catalogLinks);
   res.json({
@@ -4203,6 +4208,7 @@ app.post('/api/education-catalog/quote-pdf', allowModule('universities'), async 
       items: items.map(item => ({
         university: String(item?.university || '').trim(),
         major: String(item?.major || '').trim(),
+        fieldOfStudy: String(item?.fieldOfStudy || '').trim().slice(0,300),
         degree: String(item?.degree || '').trim(),
         language: String(item?.language || '').trim(),
         city: String(item?.city || '').trim(),
@@ -6065,6 +6071,13 @@ readiness.markReady();
 if (!isVercelRuntime) {
   // Warm the shared state while the service starts, before the first login request arrives.
   startWebsitePolling(websiteWorkflow);
+  if(process.env.CRM_CATALOG_MAINTENANCE_RUN_ID) {
+    // Let the previous rolling-deploy instance drain before taking the snapshot.
+    setTimeout(async()=>{
+      try {await runCatalogMaintenance({db:await getMongoDbHandle(),readDb,mutateDb,runId:process.env.CRM_CATALOG_MAINTENANCE_RUN_ID});console.log('Catalog maintenance completed with verified snapshot backup');}
+      catch(error){console.error('Catalog maintenance stopped; no unverified cleanup was allowed',{name:error.name});}
+    },90_000).unref();
+  }
   warmDbCache().catch(error => console.error('Database cache warm-up failed:', error.message));
   metaWebhookRuntime.start().catch(error=>logMetaWebhook('error','inbox recovery unavailable',{message:error.message}));
 }
