@@ -15,10 +15,11 @@ Set `CRM_CATALOG_MAINTENANCE_RUN_ID` on the CRM service to a unique run ID.
 After startup and a 90-second rolling-deploy drain interval, the job:
 
 1. Reads all business collections in one MongoDB snapshot session.
-2. Streams raw BSON into separate gzip files in `maintenance_backups` GridFS.
-3. Reads each file back, deserializes its BSON and verifies count, byte length
-   and SHA-256. Index definitions and snapshot time are saved in
-   `maintenance_backup_runs`.
+2. Copies each collection on the MongoDB server into a separate
+   `maintenance_snapshot_...` collection, using the same snapshot timestamp.
+3. Compares counts, BSON sizes and SHA-256 fingerprints of sorted native
+   document hashes. Index definitions and snapshot time are saved in
+   `maintenance_backup_runs`. Large BSON values stay inside MongoDB.
 4. Only after the complete backup is verified, clears the independent legacy
    universities, programs, studyFields and specialties arrays from the active
    CRM catalog and its legacy archive. The archive retains its identity and
@@ -36,7 +37,7 @@ Repeating a completed run is a no-op.
 
 Do not overwrite a live database with a complete old snapshot: it would undo
 new user transactions. Use `restoreBackupToIsolatedDatabase` from
-`server/src/catalogMaintenance.js` to restore a verified run into an **empty,
+   `server/src/catalogMaintenance.js` to restore a verified run into an **empty,
 separate** database named `restore_...`. It restores BSON types and indexes,
 and refuses the source database or a non-empty destination.
 

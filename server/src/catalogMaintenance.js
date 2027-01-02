@@ -1,7 +1,6 @@
 import {BSON,GridFSBucket} from 'mongodb';
 import {createHash} from 'node:crypto';
-import {createGzip,createGunzip} from 'node:zlib';
-import {Readable} from 'node:stream';
+import {createGunzip} from 'node:zlib';
 import {pipeline} from 'node:stream/promises';
 
 const excluded=new Set(['maintenance_backups.files','maintenance_backups.chunks','maintenance_backup_runs','catalog_maintenance_runs']);
@@ -35,6 +34,13 @@ export async function restoreBackupToIsolatedDatabase(sourceDb,runId,targetDb) {
   if((await targetDb.listCollections({},{nameOnly:true}).toArray()).length)throw new Error('Restore destination must be empty');
   const bucket=new GridFSBucket(sourceDb,{bucketName:'maintenance_backups'});
   for(const entry of manifest.collections) {
+    if(manifest.format==='study-birds-mongo-snapshot-v1') {
+      const actual=await collectionFingerprint(sourceDb.collection(entry.collection));
+      if(actual.count!==entry.count || actual.bytes!==entry.bytes || actual.sha256!==entry.sha256)throw new Error('Backup fingerprint mismatch');
+      await sourceDb.collection(entry.collection).aggregate([{$out:{db:targetDb.databaseName,coll:entry.name}}]).toArray();
+      for(const index of entry.indexes.filter(row=>row.name!=='_id_')){const {key,v,ns,...options}=index;await targetDb.collection(entry.name).createIndex(key,options);}
+      continue;
+    }
     await verifyBackupCollection(bucket,entry);
     await targetDb.createCollection(entry.name);
     await consumeBackup(bucket,entry,document=>targetDb.collection(entry.name).insertOne(document));
@@ -45,39 +51,42 @@ export async function restoreBackupToIsolatedDatabase(sourceDb,runId,targetDb) {
   return manifest.collections.map(({name,count})=>({name,count}));
 }
 
-// One snapshot session pins all collection reads to the same cluster timestamp.
-// Credentials and document contents never enter logs or the manifest.
+async function collectionFingerprint(collection,session) {
+  const hash=createHash('sha256');let count=0,bytes=0;
+  const cursor=collection.aggregate([
+    {$project:{_id:0,idHash:{$toHashedIndexKey:'$_id'},hash:{$toHashedIndexKey:'$$ROOT'},bytes:{$bsonSize:'$$ROOT'}}},
+    {$sort:{idHash:1,hash:1,bytes:1}},
+  ],{...(session?{session}:{}),maxTimeMS:60_000});
+  for await(const row of cursor){hash.update(`${row.idHash}:${row.hash}:${row.bytes}\n`);count++;bytes+=row.bytes;}
+  return {count,bytes,sha256:hash.digest('hex')};
+}
+
+// MongoDB copies BSON on the server using one snapshot timestamp. Native
+// document fingerprints and sizes verify each immutable backup collection.
 export async function createVerifiedBackup(db,runId) {
   const manifests=db.collection('maintenance_backup_runs');
-  const existing=await manifests.findOne({_id:runId,status:'verified'});
-  if(existing)return existing;
+  const existing=await manifests.findOne({_id:runId,status:'verified'});if(existing)return existing;
   if(await manifests.findOne({_id:runId}))throw new Error('Backup run exists but is not verified; use a new run id');
   await manifests.insertOne({_id:runId,status:'creating',database:db.databaseName,createdAt:new Date()});
-  const names=(await db.listCollections({type:'collection'},{nameOnly:true}).toArray()).map(row=>row.name).filter(name=>!excluded.has(name)).sort();
-  const bucket=new GridFSBucket(db,{bucketName:'maintenance_backups'});
-  const session=db.client.startSession({snapshot:true});
-  const collections=[];
+  const names=(await db.listCollections({type:'collection'},{nameOnly:true}).toArray()).map(row=>row.name).filter(name=>!excluded.has(name) && !name.startsWith('maintenance_snapshot_')).sort();
+  const prefix='maintenance_snapshot_'+createHash('sha256').update(runId).digest('hex').slice(0,16)+'_';
+  const session=db.client.startSession({snapshot:true});const collections=[];
   try {
     for(const name of names) {
-      await manifests.updateOne({_id:runId},{$set:{stage:'exporting',currentCollection:name}});
-      const hash=createHash('sha256');let bytes=0,count=0;
-      const upload=bucket.openUploadStream(`${runId}/${name}.bson.gz`,{metadata:{runId,collection:name,format:'bson-gzip'}});
-      const source=async function*(){
-        for await(const raw of db.collection(name).find({},{session,raw:true,batchSize:1,maxTimeMS:60_000})) {
-          const data=Buffer.isBuffer(raw)?raw:BSON.serialize(raw);hash.update(data);bytes+=data.length;count++;yield data;
-        }
-      };
-      await pipeline(Readable.from(source()),createGzip({level:1}),upload,{signal:AbortSignal.timeout(180_000)});
+      const target=prefix+name;
+      await manifests.updateOne({_id:runId},{$set:{stage:'copying',currentCollection:name}});
+      const expected=await collectionFingerprint(db.collection(name),session);
+      await db.collection(name).aggregate([{$out:{db:db.databaseName,coll:target}}],{session,maxTimeMS:60_000}).toArray();
       await manifests.updateOne({_id:runId},{$set:{stage:'verifying',currentCollection:name}});
-      const entry={name,fileId:upload.id,count,bytes,sha256:hash.digest('hex'),indexes:await db.collection(name).listIndexes().toArray()};
-      await verifyBackupCollection(bucket,entry);collections.push(entry);
+      const actual=await collectionFingerprint(db.collection(target));
+      if(JSON.stringify(expected)!==JSON.stringify(actual))throw new Error('Backup fingerprint mismatch');
+      collections.push({name,collection:target,...actual,indexes:await db.collection(name).listIndexes().toArray()});
       await manifests.updateOne({_id:runId},{$set:{collections}});
-      console.log('Backup collection verified',{collection:name,count,bytes});
+      console.log('Backup collection verified',{collection:name,count:actual.count,bytes:actual.bytes});
     }
-    const manifest={status:'verified',format:'study-birds-bson-gzip-v1',consistentSnapshot:true,snapshotTime:session.snapshotTime,collections,verifiedAt:new Date()};
-    await manifests.updateOne({_id:runId},{$set:manifest});
-    return {...manifest,_id:runId,database:db.databaseName};
-  }catch(error){await manifests.updateOne({_id:runId},{$set:{status:'failed',error:error.name}});throw error;}
+    const manifest={status:'verified',format:'study-birds-mongo-snapshot-v1',consistentSnapshot:true,snapshotTime:session.snapshotTime,collections,verifiedAt:new Date()};
+    await manifests.updateOne({_id:runId},{$set:manifest});return {...manifest,_id:runId,database:db.databaseName};
+  }catch(error){await manifests.updateOne({_id:runId},{$set:{status:'failed',error:error.name,code:error.code || null,message:String(error.message).replace(/(?:mongodb(?:\+srv)?|https?):\/\/\S+/g,'[URL]').slice(0,300)}});throw error;}
   finally{await session.endSession();}
 }
 
